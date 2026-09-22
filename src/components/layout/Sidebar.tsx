@@ -1,41 +1,64 @@
 import { NavLink } from "react-router-dom";
-import { useEffect, useState } from "react";
 import {
-  LayoutDashboard,
-  User,
-  BarChart3,
-  Dumbbell,
-  Target,
-  Calendar,
-  Settings,
-  X,
-  Users,
-  Shield,
   Activity,
+  BarChart3,
+  Calendar,
+  Dumbbell,
+  LayoutDashboard,
+  LogOut,
+  Settings,
+  Shield,
+  Target,
+  User,
+  Users,
+  X,
+  type LucideIcon,
 } from "lucide-react";
 
-import { auth } from "@/services/firebase/firebase";
-import { getUserProfile } from "@/services/firebase/users";
+import { useAuth } from "@/app/providers/useAuth";
+import { logoutUser } from "@/services/firebase/auth";
+import type { UserRole } from "@/services/firebase/users";
 
-const ATHLETE_MENU = [
-  { name: "Dashboard", path: "/athlete", icon: LayoutDashboard },
-  { name: "Profile", path: "/profile", icon: User },
-  { name: "Analytics", path: "/analytics", icon: BarChart3 },
-  { name: "Training", path: "/training", icon: Dumbbell },
-  { name: "Goals", path: "/goals", icon: Target },
-  { name: "Calendar", path: "/calendar", icon: Calendar },
-  { name: "Settings", path: "/settings", icon: Settings },
-];
+interface MenuItem {
+  name: string;
+  path: string;
+  icon: LucideIcon;
+}
 
-const COACH_MENU = [
-  { name: "Dashboard", path: "/coach", icon: LayoutDashboard },
-  { name: "Athletes", path: "/coach/athletes", icon: Users },
-  { name: "Teams", path: "/coach/teams", icon: Shield },
-  { name: "Training", path: "/coach/training", icon: Dumbbell },
-  { name: "Performance", path: "/coach/performance", icon: Activity },
-  { name: "Calendar", path: "/calendar", icon: Calendar },
-  { name: "Settings", path: "/settings", icon: Settings },
-];
+const MENUS: Record<UserRole, MenuItem[]> = {
+  athlete: [
+    { name: "Dashboard", path: "/athlete", icon: LayoutDashboard },
+    { name: "Profile", path: "/profile", icon: User },
+    { name: "Analytics", path: "/analytics", icon: BarChart3 },
+    { name: "Training", path: "/training", icon: Dumbbell },
+    { name: "Goals", path: "/goals", icon: Target },
+    { name: "Calendar", path: "/calendar", icon: Calendar },
+    { name: "Settings", path: "/settings", icon: Settings },
+  ],
+  coach: [
+    { name: "Dashboard", path: "/coach", icon: LayoutDashboard },
+    { name: "Athletes", path: "/coach/athletes", icon: Users },
+    { name: "Teams", path: "/coach/teams", icon: Shield },
+    { name: "Training", path: "/coach/training", icon: Dumbbell },
+    { name: "Performance", path: "/coach/performance", icon: Activity },
+    { name: "Calendar", path: "/calendar", icon: Calendar },
+    { name: "Settings", path: "/settings", icon: Settings },
+  ],
+  manager: [
+    { name: "Dashboard", path: "/manager", icon: LayoutDashboard },
+    { name: "Calendar", path: "/calendar", icon: Calendar },
+    { name: "Settings", path: "/settings", icon: Settings },
+  ],
+};
+
+const ROLE_LABEL: Record<UserRole, string> = {
+  athlete: "Athlete",
+  coach: "Coach",
+  manager: "Manager",
+};
+
+// Dashboard links should only be active on the exact path.
+const EXACT_PATHS = ["/athlete", "/coach", "/manager"];
 
 type SidebarProps = {
   isOpen: boolean;
@@ -43,58 +66,50 @@ type SidebarProps = {
 };
 
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
-  const [role, setRole] = useState<string>("athlete");
+  // Role comes from the shared auth state, so there is no extra Firestore read.
+  const { role } = useAuth();
+  const currentRole: UserRole = role ?? "athlete";
+  const menu = MENUS[currentRole];
 
-  useEffect(() => {
-    const fetchUserRole = async () => {
-      const user = auth.currentUser;
-      if (!user) return;
-
-      try {
-        const profile = await getUserProfile(user.uid);
-        if (profile?.role) {
-          setRole(profile.role.toLowerCase());
-        }
-      } catch (err) {
-        console.error("Failed to load user role for sidebar:", err);
-      }
-    };
-
-    fetchUserRole();
-  }, []);
-
-  const menu = role === "coach" ? COACH_MENU : ATHLETE_MENU;
+  const handleLogout = async () => {
+    try {
+      await logoutUser();
+      // The route guard sends signed-out users to /login.
+    } catch (error) {
+      console.error("Failed to log out:", error);
+    }
+  };
 
   return (
     <>
-      {/* Click-outside Backdrop */}
+      {/* Backdrop: phones and tablets only */}
       {isOpen && (
         <div
           onClick={onClose}
           aria-hidden="true"
-          className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm transition-opacity"
+          className="fixed inset-0 z-60 bg-black/75 backdrop-blur-sm lg:hidden"
         />
       )}
 
-      {/* Slide-over Drawer Panel */}
+      {/* Drawer on small screens, permanent panel from lg up */}
       <aside
-        className={`fixed inset-y-0 left-0 z-[70] flex h-screen w-72 flex-col border-r border-white/[0.08] bg-[#0B1017] text-neutral-100 shadow-[0_0_60px_rgba(0,0,0,0.95)] transition-transform duration-300 ease-in-out ${
+        className={`fixed inset-y-0 left-0 z-70 flex w-64 shrink-0 flex-col border-r border-white/8 bg-[#0B1017] text-neutral-100 transition-transform duration-300 ease-in-out lg:static lg:z-auto lg:translate-x-0 ${
           isOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        {/* Header Branding */}
-        <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/[0.08] px-6">
+        {/* Brand */}
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/8 px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#22C55E]/40 bg-[#22C55E]/10 p-1.5 shadow-lg shadow-[#22C55E]/20">
+            <span className="flex size-9 items-center justify-center border border-[#22C55E]/40 bg-[#22C55E]/10 p-1.5">
               <img
                 src="/favicon.svg"
-                alt="Athleticore Logo"
-                className="h-full w-full object-contain filter drop-shadow-[0_0_8px_rgba(34,197,94,0.4)]"
+                alt=""
+                className="size-full object-contain"
                 onError={(e) => {
-                  (e.target as HTMLElement).style.display = "none";
+                  e.currentTarget.style.display = "none";
                 }}
               />
-            </div>
+            </span>
             <span className="text-xl font-black tracking-tight text-white">
               Athleti<span className="text-[#22C55E]">core</span>
             </span>
@@ -103,18 +118,18 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close sidebar"
-            className="rounded-xl border border-white/10 p-1.5 text-neutral-400 transition hover:bg-white/[0.05] hover:text-white"
+            aria-label="Close menu"
+            className="p-1.5 text-neutral-400 transition hover:text-white lg:hidden"
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
 
-        {/* Navigation Console */}
-        <nav className="flex-1 space-y-1.5 overflow-y-auto p-4">
-          <div className="px-3 pb-2 pt-1 font-mono text-[10px] font-bold uppercase tracking-widest text-neutral-500">
-            {role === "coach" ? "Coach Command Console" : "Athlete Console"}
-          </div>
+        {/* Navigation */}
+        <nav className="flex-1 overflow-y-auto py-4" aria-label="Main">
+          <p className="px-6 pb-3 text-xs font-semibold text-neutral-500">
+            {ROLE_LABEL[currentRole]} area
+          </p>
 
           {menu.map((item) => {
             const Icon = item.icon;
@@ -123,31 +138,33 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               <NavLink
                 key={item.path}
                 to={item.path}
-                end={item.path === "/coach" || item.path === "/athlete"}
+                end={EXACT_PATHS.includes(item.path)}
                 onClick={onClose}
                 className={({ isActive }) =>
-                  `group relative flex items-center gap-3.5 rounded-xl px-3.5 py-3 text-xs font-semibold tracking-wide transition-all ${
+                  `group relative flex items-center gap-3 px-6 py-3.5 text-[13px] font-bold uppercase tracking-wider transition-colors ${
                     isActive
-                      ? "border border-[#22C55E]/30 bg-[#22C55E]/10 text-white shadow-md shadow-[#22C55E]/10"
-                      : "border border-transparent text-neutral-400 hover:border-white/5 hover:bg-white/[0.03] hover:text-white"
+                      ? "bg-white/5 text-white"
+                      : "text-neutral-400 hover:bg-white/3 hover:text-white"
                   }`
                 }
               >
                 {({ isActive }) => (
                   <>
-                    <Icon
-                      size={18}
-                      className={`transition-colors ${
-                        isActive
-                          ? "text-[#22C55E] filter drop-shadow-[0_0_6px_rgba(34,197,94,0.4)]"
-                          : "text-neutral-500 group-hover:text-neutral-300"
+                    <span
+                      aria-hidden="true"
+                      className={`absolute inset-y-0 left-0 w-1 bg-[#22C55E] transition-opacity ${
+                        isActive ? "opacity-100" : "opacity-0"
                       }`}
                     />
+                    <Icon
+                      size={18}
+                      className={
+                        isActive
+                          ? "text-[#22C55E]"
+                          : "text-neutral-500 group-hover:text-neutral-300"
+                      }
+                    />
                     <span>{item.name}</span>
-
-                    {isActive && (
-                      <span className="absolute right-3 h-1.5 w-1.5 rounded-full bg-[#22C55E] shadow-[0_0_6px_#22C55E]" />
-                    )}
                   </>
                 )}
               </NavLink>
@@ -155,17 +172,16 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           })}
         </nav>
 
-        {/* Bottom System Status */}
-        <div className="border-t border-white/[0.08] p-4">
-          <div className="rounded-xl border border-white/5 bg-white/[0.02] p-3 text-left">
-            <div className="flex items-center justify-between font-mono text-[10px] text-neutral-400">
-              <span>SYSTEM STATE</span>
-              <span className="font-bold text-[#22C55E]">ONLINE</span>
-            </div>
-            <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/10">
-              <div className="h-full w-full bg-[#22C55E]" />
-            </div>
-          </div>
+        {/* Log out */}
+        <div className="border-t border-white/8">
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="flex w-full items-center gap-3 px-6 py-4 text-[13px] font-bold uppercase tracking-wider text-neutral-400 transition-colors hover:bg-white/3 hover:text-white"
+          >
+            <LogOut size={18} className="text-neutral-500" />
+            <span>Log out</span>
+          </button>
         </div>
       </aside>
     </>

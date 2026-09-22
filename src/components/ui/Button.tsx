@@ -14,21 +14,24 @@ type ButtonProps = {
   className?: string;
 };
 
+// Primary is the brand green with dark text. It no longer depends on the
+// theme's "primary" colour, so it stays green everywhere.
 const variantStyles: Record<ButtonVariant, string> = {
   primary:
-    "bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs focus-visible:ring-primary/30",
+    "bg-[#22C55E] text-black hover:bg-[#4ADE80] focus-visible:ring-[#22C55E]/50",
   secondary:
-    "bg-secondary text-secondary-foreground hover:bg-secondary/80 border border-border/60 shadow-xs focus-visible:ring-ring/20",
+    "bg-secondary text-secondary-foreground hover:bg-secondary/80 border border-border/60 focus-visible:ring-ring/20",
   outline:
     "border border-border bg-transparent text-foreground hover:bg-muted/60 focus-visible:ring-ring/20",
   ghost:
     "bg-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:ring-ring/20",
 };
 
+// Slightly larger tap areas and squarer corners than before.
 const sizeStyles: Record<ButtonSize, string> = {
-  sm: "px-3.5 py-1.5 text-xs rounded-xl",
-  md: "px-5 py-2.5 text-sm rounded-xl font-medium",
-  lg: "px-6 py-3 text-base rounded-2xl font-semibold",
+  sm: "px-4 py-2 text-sm rounded-md font-semibold",
+  md: "px-5 py-3 text-sm rounded-md font-bold",
+  lg: "px-6 py-3.5 text-base rounded-md font-bold",
 };
 
 export default function Button({
@@ -43,7 +46,6 @@ export default function Button({
   return (
     <motion.button
       type={type}
-      whileHover={{ scale: disabled ? 1 : 1.01 }}
       whileTap={{ scale: disabled ? 1 : 0.98 }}
       transition={{ duration: 0.15 }}
       onClick={onClick}
@@ -54,7 +56,7 @@ export default function Button({
         justify-center
         gap-2
         outline-none
-        transition-all
+        transition-colors
         focus-visible:ring-2
         focus-visible:ring-offset-1
         disabled:cursor-not-allowed

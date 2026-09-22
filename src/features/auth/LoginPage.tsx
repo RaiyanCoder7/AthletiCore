@@ -1,6 +1,7 @@
 import type { FormEvent } from "react";
 import { useState } from "react";
 import {
+  CheckCircle2,
   Eye,
   EyeOff,
   Loader2,
@@ -12,17 +13,29 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   loginUser,
   loginWithGoogle,
+  logoutUser,
+  resetPassword,
   getRoleDashboardPath,
 } from "@/services/firebase/auth";
+import { createUserProfile, type UserRole } from "@/services/firebase/users";
+import { useAuth } from "@/app/providers/useAuth";
+
+/*
+ * New people who sign in with Google get an athlete account, exactly like on
+ * the register page. Coach and manager accounts are created by AthletiCore.
+ */
+const NEW_ACCOUNT_ROLE: UserRole = "athlete";
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const { refresh } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
 
   /* --------------------------------
@@ -31,6 +44,7 @@ export default function LoginPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setNotice("");
     setLoading(true);
 
     try {
@@ -47,8 +61,17 @@ export default function LoginPage() {
         setError("Invalid email or password.");
       } else if (err?.code === "auth/invalid-email") {
         setError("Please enter a valid email address.");
+      } else if (err?.code === "auth/too-many-requests") {
+        setError("Too many attempts. Please wait a moment and try again.");
+      } else if (err?.code === "auth/network-request-failed") {
+        setError("No internet connection. Please check your network and try again.");
       } else if (err?.message === "User profile not found in database.") {
-        setError("Profile not found. Please register your account first.");
+        // The login worked but there is no profile. Sign out so the person is
+        // not left half signed in.
+        await logoutUser().catch(() => undefined);
+        setError(
+          "We couldn't find a profile for this account. Please contact support."
+        );
       } else {
         setError("Unable to sign in. Please try again.");
       }
@@ -62,13 +85,23 @@ export default function LoginPage() {
   -------------------------------- */
   async function handleGoogleLogin() {
     setError("");
+    setNotice("");
     setLoading(true);
 
     try {
-      const { profile, isNewUser } = await loginWithGoogle();
+      const { user, profile, isNewUser } = await loginWithGoogle();
 
       if (isNewUser || !profile) {
-        navigate("/register", { state: { fromGoogle: true } });
+        // First time with this Google account: create the athlete profile.
+        await createUserProfile(
+          user.uid,
+          user.displayName || "New User",
+          user.email || "",
+          NEW_ACCOUNT_ROLE
+        );
+        // The profile was created after sign-in, so reload the shared auth state.
+        await refresh();
+        navigate(getRoleDashboardPath(NEW_ACCOUNT_ROLE));
         return;
       }
 
@@ -79,13 +112,53 @@ export default function LoginPage() {
       if (err?.code === "auth/popup-closed-by-user") {
         setError("Google sign in was cancelled.");
       } else if (err?.code === "auth/popup-blocked") {
-        setError("Google sign in popup was blocked by your browser.");
+        setError("Your browser blocked the Google window. Please allow pop-ups and try again.");
       } else if (err?.code === "auth/account-exists-with-different-credential") {
         setError(
           "An account already exists with this email using another sign-in method."
         );
+      } else if (err?.code === "auth/network-request-failed") {
+        setError("No internet connection. Please check your network and try again.");
       } else {
         setError("Unable to sign in with Google. Please try again.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  /* --------------------------------
+      Forgot Password
+  -------------------------------- */
+  async function handleForgotPassword() {
+    setError("");
+    setNotice("");
+
+    if (!email.trim()) {
+      setError("Enter your email above first, then click “Forgot password?”.");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      await resetPassword(email.trim());
+      // Same message whether or not the account exists, so this can't be used
+      // to find out which emails are registered.
+      setNotice(
+        "If an account exists for that email, a password reset link is on its way. Check your spam folder too."
+      );
+    } catch (err: any) {
+      console.error("Password reset failed:", err);
+
+      if (err?.code === "auth/invalid-email") {
+        setError("Please enter a valid email address.");
+      } else if (err?.code === "auth/too-many-requests") {
+        setError("Too many attempts. Please wait a moment and try again.");
+      } else if (err?.code === "auth/network-request-failed") {
+        setError("No internet connection. Please check your network and try again.");
+      } else {
+        setError("Unable to send the reset email. Please try again.");
       }
     } finally {
       setLoading(false);
@@ -110,20 +183,20 @@ export default function LoginPage() {
         />
 
         {/* Ambient Dark Blending Gradients */}
-        <div className="absolute inset-0 bg-gradient-to-r from-black/40 via-transparent to-[#070B0E]" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#070B0E] via-[#070B0E]/50 to-black/40" />
+        <div className="absolute inset-0 bg-linear-to-r from-black/40 via-transparent to-[#070B0E]" />
+        <div className="absolute inset-0 bg-linear-to-t from-[#070B0E] via-[#070B0E]/50 to-black/40" />
 
-        {/* Bottom Telemetry Details */}
+        {/* Message */}
         <div className="relative z-10 space-y-2.5 max-w-lg">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#22C55E]/30 bg-[#22C55E]/10 px-3.5 py-1 text-[11px] font-mono font-bold text-[#22C55E] backdrop-blur-md">
             <span className="h-2 w-2 rounded-full bg-[#22C55E] animate-pulse" />
-            SQUAD TELEMETRY ACTIVE
+            Athletes and coaches
           </div>
           <h2 className="text-3xl font-black text-white tracking-tight sm:text-4xl">
-            Push Beyond Thresholds.
+            Train smarter every day.
           </h2>
           <p className="text-sm text-neutral-300 leading-relaxed">
-            Continuous physical strain analytics, sprint splits, and recovery triage in one unified sports performance ecosystem.
+            Log your sessions, check your recovery and see your progress.
           </p>
         </div>
       </div>
@@ -143,15 +216,23 @@ export default function LoginPage() {
               <span className="text-2xl sm:text-3xl">👋</span>
             </div>
             <p className="text-sm text-neutral-400">
-              Please enter your email and password
+              Sign in with your email and password
             </p>
           </div>
 
           {/* Error Notice */}
           {error && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-400">
+            <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-sm text-rose-400">
               <ShieldAlert size={16} className="mt-0.5 shrink-0" />
               <span>{error}</span>
+            </div>
+          )}
+
+          {/* Success Notice */}
+          {notice && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-[#22C55E]/30 bg-[#22C55E]/10 p-3.5 text-sm text-[#22C55E]">
+              <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+              <span>{notice}</span>
             </div>
           )}
 
@@ -202,30 +283,28 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-[#22C55E] text-xs font-black uppercase tracking-wider text-black shadow-lg shadow-[#22C55E]/20 transition hover:bg-[#16A34A] active:scale-[0.99] disabled:opacity-50"
+              className="flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-[#22C55E] text-sm font-black uppercase tracking-wider text-black shadow-lg shadow-[#22C55E]/20 transition hover:bg-[#16A34A] active:scale-[0.99] disabled:opacity-50"
             >
               {loading ? (
                 <>
                   <Loader2 size={16} className="animate-spin" />
-                  <span>Verifying...</span>
+                  <span>Signing in...</span>
                 </>
               ) : (
-                <span>Login</span>
+                <span>Sign in</span>
               )}
             </button>
 
             {/* Forgot password */}
             <div className="text-center pt-1">
-              <a
-                href="#forgot"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setError("Password reset instructions have been dispatched to your email address.");
-                }}
-                className="text-xs text-neutral-400 hover:text-white transition"
+              <button
+                type="button"
+                onClick={handleForgotPassword}
+                disabled={loading}
+                className="text-sm text-neutral-400 hover:text-white transition disabled:opacity-50"
               >
                 Forgot password?
-              </a>
+              </button>
             </div>
 
           </form>
@@ -246,7 +325,7 @@ export default function LoginPage() {
                 onClick={handleGoogleLogin}
                 disabled={loading}
                 aria-label="Continue with Google"
-                className="flex h-12 w-full items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#0B1017] text-xs font-semibold text-neutral-200 transition hover:bg-white/[0.04] hover:border-white/20 active:scale-95 disabled:opacity-50"
+                className="flex h-12 w-full items-center justify-center gap-3 rounded-2xl border border-white/10 bg-[#0B1017] text-sm font-semibold text-neutral-200 transition hover:bg-white/4 hover:border-white/20 active:scale-95 disabled:opacity-50"
               >
                 <svg width="20" height="20" viewBox="0 0 24 24">
                   <path fill="#4285F4" d="M21.35 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h5.24a4.48 4.48 0 0 1-1.94 2.94v2.45h3.14c1.84-1.69 2.91-4.18 2.91-7.42Z" />
@@ -259,7 +338,7 @@ export default function LoginPage() {
             </div>
 
           {/* Switch to Register */}
-          <p className="text-center text-xs text-neutral-400">
+          <p className="text-center text-sm text-neutral-400">
             Don't have an account?{" "}
             <Link
               to="/register"

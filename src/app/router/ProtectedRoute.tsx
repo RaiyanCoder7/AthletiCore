@@ -1,81 +1,49 @@
 import { Navigate, Outlet } from "react-router-dom";
-import { useEffect, useState } from "react";
+
+import { useAuth } from "@/app/providers/useAuth";
 import { auth } from "@/services/firebase/firebase";
-import { getUserRole } from "@/services/firebase/users";
+import { getRoleDashboardPath } from "@/services/firebase/auth";
 import type { UserRole } from "@/services/firebase/users";
+
+function ScreenLoader() {
+  return (
+    <div className="flex h-screen w-full items-center justify-center bg-[#070B0E] text-neutral-400">
+      <p className="animate-pulse font-mono text-xs uppercase tracking-widest text-[#22C55E]">
+        Warming up your dashboard
+      </p>
+    </div>
+  );
+}
 
 export default function ProtectedRoute({
   allowedRoles,
 }: {
   allowedRoles?: UserRole[];
 }) {
-  const [loading, setLoading] = useState(true);
-  const [role, setRole] = useState<UserRole | null>(null);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const { status, user, role } = useAuth();
 
-  useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged(async (user) => {
-      setLoading(true);
+  // Someone has just signed in but the shared auth state has not caught up
+  // yet. Wait instead of bouncing them back to the login page.
+  const isCatchingUp =
+    !!auth.currentUser && user?.uid !== auth.currentUser.uid;
 
-      if (!user) {
-        setIsAuthenticated(false);
-        setRole(null);
-        setLoading(false);
-        return;
-      }
-
-      try {
-        const userRole = await getUserRole(user.uid);
-
-        if (!userRole) {
-          // Never silently treat a missing/invalid profile as an athlete.
-          setIsAuthenticated(true);
-          setRole(null);
-          return;
-        }
-
-        setIsAuthenticated(true);
-        setRole(userRole);
-      } catch (err) {
-        console.error("Failed checking role in route:", err);
-        setIsAuthenticated(true);
-        setRole(null);
-      } finally {
-        setLoading(false);
-      }
-    });
-
-    return () => unsubscribe();
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="flex h-screen w-full items-center justify-center bg-[#070B0E] text-neutral-400">
-        <p className="animate-pulse font-mono text-xs uppercase tracking-widest text-[#22C55E]">
-          Validating Security Clearance...
-        </p>
-      </div>
-    );
+  if (status === "loading" || isCatchingUp) {
+    return <ScreenLoader />;
   }
 
-  if (!isAuthenticated) {
+  if (status === "signed-out") {
     return <Navigate to="/login" replace />;
   }
 
-  // Authenticated account without a valid application role/profile.
-  if (!role) {
+  // Signed in, but no valid application profile/role. Never silently treat
+  // this as an athlete.
+  if (status === "no-profile" || !role) {
     return <Navigate to="/login" replace />;
   }
 
+  // Signed in, but this area belongs to a different role: send them home.
   if (allowedRoles && !allowedRoles.includes(role)) {
-    const dashboard =
-      role === "coach"
-        ? "/coach"
-        : role === "manager"
-        ? "/manager"
-        : "/athlete";
-
-    return <Navigate to={dashboard} replace />;
+    return <Navigate to={getRoleDashboardPath(role)} replace />;
   }
 
   return <Outlet />;

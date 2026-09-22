@@ -1,23 +1,19 @@
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Sparkles, Sun, Moon } from "lucide-react";
+import { Play } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
-import Button from "@/components/ui/Button";
 import { auth } from "@/services/firebase/firebase";
 import { getUserProfile } from "@/services/firebase/users";
 
 interface UserProfile {
   name?: string;
-  email?: string;
-  role?: string;
-  age?: number;
-  height?: number;
-  weight?: number;
   position?: string;
   team?: string;
-  dominantFoot?: string;
-  location?: string;
 }
+
+// Cut bottom-right corner: a common sports-brand shape.
+const CUT_CORNER =
+  "[clip-path:polygon(0_0,100%_0,100%_calc(100%_-_12px),calc(100%_-_12px)_100%,0_100%)]";
 
 export default function HeroSection() {
   const navigate = useNavigate();
@@ -40,83 +36,89 @@ export default function HeroSection() {
   }, []);
 
   /* --------------------------------
-      Dynamic Greeting & Icon
+      Greeting
   -------------------------------- */
   const currentHour = new Date().getHours();
-  let greeting = "Good evening";
-  let GreetingIcon = Moon;
+  const greeting =
+    currentHour < 12
+      ? "Good morning"
+      : currentHour < 17
+      ? "Good afternoon"
+      : "Good evening";
 
-  if (currentHour < 12) {
-    greeting = "Good morning";
-    GreetingIcon = Sun;
-  } else if (currentHour < 17) {
-    greeting = "Good afternoon";
-    GreetingIcon = Sun;
-  }
-
-  const userName = profile?.name?.trim() || "Athlete";
+  const firstName = profile?.name?.trim().split(" ")[0] || "Athlete";
 
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-border/80 bg-card p-6 shadow-sm shadow-slate-900/[0.04] transition-colors dark:shadow-black/20 sm:p-8">
-      {/* Subtle ambient gradient mesh in the background */}
-      <div
+    <section className="relative isolate overflow-hidden border border-l-4 border-border border-l-[#22C55E] bg-[#070B0E] text-white">
+      {/* Photo, darkened so the text stays readable */}
+      <img
+        src="https://images.pexels.com/photos/3621104/pexels-photo-3621104.jpeg?auto=compress&cs=tinysrgb&w=1600"
+        alt=""
         aria-hidden="true"
-        className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-primary/10 blur-3xl dark:bg-primary/15"
+        referrerPolicy="no-referrer"
+        crossOrigin="anonymous"
+        className="absolute inset-0 -z-20 h-full w-full object-cover object-[center_30%] opacity-45"
+        onError={(e) => {
+          e.currentTarget.style.display = "none";
+        }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-20 right-1/3 h-52 w-52 rounded-full bg-blue-500/5 blur-2xl dark:bg-blue-500/10"
+        className="absolute inset-0 -z-10 bg-linear-to-r from-[#070B0E] via-[#070B0E]/75 to-transparent"
       />
 
-      <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-        {/* Text & Content Block */}
-        <div className="max-w-2xl space-y-3">
-          {/* Greeting Pill */}
-          <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-            <GreetingIcon size={13} className="shrink-0" />
-            <span>
-              {greeting}, {userName}
-            </span>
-          </div>
+      <div className="flex flex-col gap-8 px-6 py-10 sm:px-10 sm:py-14 lg:flex-row lg:items-end lg:justify-between">
+        <div className="max-w-2xl">
+          <p className="text-sm font-semibold text-[#22C55E]">
+            {greeting}, {firstName}
+          </p>
 
-          {/* Heading */}
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl lg:text-4xl">
+          <h1 className="mt-2 text-4xl font-black uppercase italic leading-[0.95] tracking-tight sm:text-6xl">
             Ready to train?
           </h1>
 
-          {/* Description */}
-          <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
-            Track your workout load, evaluate recovery readiness, and monitor weekly trends. Stay aligned with your targets and keep building toward your next personal best.
+          <p className="mt-4 max-w-xl text-sm leading-relaxed text-neutral-300">
+            Log today&apos;s session, check your recovery and see how your week is
+            shaping up.
           </p>
+
+          {(profile?.position || profile?.team) && (
+            <div className="mt-5 flex flex-wrap gap-2 text-xs font-semibold">
+              {profile?.position && (
+                <span className="border border-white/25 bg-white/5 px-2.5 py-1 text-neutral-200">
+                  {profile.position}
+                </span>
+              )}
+              {profile?.team && (
+                <span className="border border-white/25 bg-white/5 px-2.5 py-1 text-neutral-200">
+                  {profile.team}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex flex-wrap items-center gap-3 pt-2 lg:pt-0">
-          <Button
-            size="md"
-            variant="primary"
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
             onClick={() => navigate("/training")}
-            className="shadow-sm"
+            className={`inline-flex items-center gap-2 bg-[#22C55E] px-7 py-3.5 text-sm font-black uppercase tracking-wide text-black transition hover:bg-[#4ADE80] ${CUT_CORNER}`}
           >
-            <Sparkles size={16} />
-            <span>Start Training</span>
-          </Button>
+            <Play size={16} fill="currentColor" />
+            <span>Start training</span>
+          </button>
 
-          <Button
-            size="md"
-            variant="secondary"
+          <button
+            type="button"
             onClick={() => {
               document
                 .getElementById("dashboard-performance")
-                ?.scrollIntoView({
-                  behavior: "smooth",
-                  block: "start",
-                });
+                ?.scrollIntoView({ behavior: "smooth", block: "start" });
             }}
+            className="inline-flex items-center gap-2 border border-white/30 px-7 py-3.5 text-sm font-bold uppercase tracking-wide text-white transition hover:bg-white/10"
           >
-            <span>View Progress</span>
-            <ArrowUpRight size={15} className="text-muted-foreground" />
-          </Button>
+            View progress
+          </button>
         </div>
       </div>
     </section>

@@ -74,9 +74,12 @@ export async function createUserProfile(
     return;
   }
 
+  // The security rules accept exactly these four fields at registration
+  // (name, email, role, createdAt) and only role "athlete". Do not add more.
+  // Email is lowercased so it matches the email in the sign-in token.
   await setDoc(userRef, {
     name,
-    email,
+    email: email.trim().toLowerCase(),
     role,
     createdAt: serverTimestamp(),
   });
@@ -101,21 +104,40 @@ export async function getUserProfile(
 }
 
 /* --------------------------------
-   Update User Profile
+   Update User Profile (own profile)
 -------------------------------- */
+
+// Fields a user must never write to their own profile from the client.
+// The Firestore rules enforce this too; stripping them here just avoids
+// "permission denied" errors when a settings form sends the whole profile.
+// Coach-owned fields (clearance, protocolNote, coachNotes) are set by the
+// coach through a separate function, not this one.
+const BLOCKED_FIELDS = new Set([
+  "role",
+  "email",
+  "coachIds",
+  "teamId",
+  "teamName",
+  "clearance",
+  "protocolNote",
+  "coachNotes",
+  "createdAt",
+]);
 
 export async function updateUserProfile(
   uid: string,
   data: Partial<UserProfile>
 ): Promise<void> {
-  // Authorization/relationship fields are server-controlled by Firestore.
-  const safeData = { ...data } as Record<string, unknown>;
+  const safeData: Record<string, unknown> = {};
 
-  delete safeData.role;
-  delete safeData.coachIds;
-  delete safeData.teamId;
-  delete safeData.teamName;
-  delete safeData.email;
+  for (const [key, value] of Object.entries(data)) {
+    if (BLOCKED_FIELDS.has(key)) continue;
+    // updateDoc throws on undefined values (common with optional form fields)
+    if (value === undefined) continue;
+    safeData[key] = value;
+  }
+
+  if (Object.keys(safeData).length === 0) return;
 
   const userRef = doc(db, "users", uid);
   await updateDoc(userRef, safeData);

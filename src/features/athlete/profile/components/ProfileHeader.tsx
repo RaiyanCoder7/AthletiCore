@@ -1,4 +1,4 @@
-import { MapPin, Shield, Pencil, Users, KeyRound, CheckCircle2 } from "lucide-react";
+import { MapPin, Shield, Pencil, Users, KeyRound } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import DashboardCard from "@/components/ui/DashboardCard";
@@ -24,9 +24,11 @@ interface ProfileHeaderProps {
   onSaved: () => void;
 }
 
-export default function ProfileHeader({
-  onSaved,
-}: ProfileHeaderProps) {
+// Cut bottom-right corner, matching the hero banner and buttons elsewhere.
+const CUT_CORNER =
+  "[clip-path:polygon(0_0,100%_0,100%_calc(100%_-_10px),calc(100%_-_10px)_100%,0_100%)]";
+
+export default function ProfileHeader({ onSaved }: ProfileHeaderProps) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isJoinOpen, setIsJoinOpen] = useState(false);
@@ -45,68 +47,64 @@ export default function ProfileHeader({
     loadProfile();
   }, []);
 
-  const name =
-    profile?.name ||
-    auth.currentUser?.displayName ||
-    "Athlete";
+  const name = profile?.name || auth.currentUser?.displayName || "Athlete";
 
-  const position = profile?.position || "Striker";
-  const location = profile?.location || "Jamshedpur, India";
+  // Show a clear "not set" state instead of a made-up real-looking value.
+  const position = profile?.position?.trim();
+  const location = profile?.location?.trim();
   const squad = profile?.teamName || null;
 
   const initial = name.charAt(0).toUpperCase();
 
   return (
     <>
-      <DashboardCard accent="blue">
+      <DashboardCard accent="emerald">
         <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
-
-          {/* Left Avatar + Core Info */}
+          {/* Left: avatar + core info */}
           <div className="flex items-center gap-6">
-
-            {/* Avatar */}
-            <div className="flex h-28 w-28 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-4xl font-bold text-white ring-4 ring-background shadow-md">
+            {/* Avatar: square with a cut corner, brand green */}
+            <div
+              className={`flex h-24 w-24 shrink-0 items-center justify-center bg-[#22C55E] text-3xl font-black text-black sm:h-28 sm:w-28 ${CUT_CORNER}`}
+            >
               {initial}
             </div>
 
             {/* Info */}
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-3xl font-bold text-foreground">
+                <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
                   {name}
                 </h1>
 
-                {/* Squad Confirmation Badge */}
                 {squad ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-xs font-semibold text-emerald-500">
-                    <CheckCircle2 size={12} />
-                    <span>{squad}</span>
+                  <span className="inline-flex items-center gap-1.5 border border-emerald-600/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-emerald-700 dark:border-[#22C55E]/50 dark:text-[#22C55E]">
+                    {squad}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-xs font-semibold text-amber-500">
-                    ● No Squad Linked
+                  <span className="inline-flex items-center gap-1.5 border border-border px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                    No team yet
                   </span>
                 )}
               </div>
 
-              <p className="mt-1 text-sm text-muted-foreground">
-                Professional Football Player
-              </p>
-
-              <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted-foreground">
-                <div className="flex items-center gap-1.5 font-medium">
-                  <Shield size={14} className="text-primary" />
-                  <span>{position}</span>
+              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-muted-foreground">
+                <div className="flex items-center gap-1.5">
+                  <Shield size={15} className="shrink-0 text-[#22C55E]" />
+                  <span className={position ? "" : "italic text-muted-foreground/70"}>
+                    {position || "Position not set"}
+                  </span>
                 </div>
 
-                <div className="flex items-center gap-1.5 font-medium">
-                  <MapPin size={14} className="text-primary" />
-                  <span>{location}</span>
+                <div className="flex items-center gap-1.5">
+                  <MapPin size={15} className="shrink-0 text-[#22C55E]" />
+                  <span className={location ? "" : "italic text-muted-foreground/70"}>
+                    {location || "Location not set"}
+                  </span>
                 </div>
 
                 {squad && (
-                  <div className="flex items-center gap-1.5 font-medium">
-                    <Users size={14} className="text-emerald-500" />
+                  <div className="flex items-center gap-1.5">
+                    <Users size={15} className="shrink-0 text-[#22C55E]" />
                     <span>{squad}</span>
                   </div>
                 )}
@@ -114,42 +112,22 @@ export default function ProfileHeader({
             </div>
           </div>
 
-          {/* Right Action Controls */}
+          {/* Right: actions */}
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Join Squad Trigger (Shown when unlinked or switching squads) */}
-            {!squad ? (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => setIsJoinOpen(true)}
-                className="gap-1.5"
-              >
-                <KeyRound size={15} />
-                <span>Join Squad</span>
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsJoinOpen(true)}
-                className="gap-1.5 text-xs"
-              >
-                <KeyRound size={13} />
-                <span>Switch Squad</span>
-              </Button>
-            )}
-
             <Button
-              variant="outline"
+              variant={squad ? "outline" : "primary"}
               size="sm"
-              onClick={() => setIsEditOpen(true)}
-              className="gap-1.5"
+              onClick={() => setIsJoinOpen(true)}
             >
+              <KeyRound size={15} />
+              <span>{squad ? "Switch team" : "Join a team"}</span>
+            </Button>
+
+            <Button variant="outline" size="sm" onClick={() => setIsEditOpen(true)}>
               <Pencil size={15} />
-              <span>Edit Profile</span>
+              <span>Edit profile</span>
             </Button>
           </div>
-
         </div>
       </DashboardCard>
 
@@ -163,7 +141,7 @@ export default function ProfileHeader({
         }}
       />
 
-      {/* Join Squad Code Modal */}
+      {/* Join Team Code Modal */}
       <JoinTeamModal
         isOpen={isJoinOpen}
         onClose={() => setIsJoinOpen(false)}

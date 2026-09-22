@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import {
-  CalendarDays,
-  Clock,
-  Dumbbell,
-} from "lucide-react";
 
 import DashboardCard from "@/components/ui/DashboardCard";
+import SectionHeading from "@/components/ui/SectionHeading";
+import {
+  EmptyState,
+  ListSkeleton,
+  MatchRow,
+  StatusTag,
+} from "@/components/ui/MatchList";
 
 import { auth } from "@/services/firebase/firebase";
 import { getTrainingSessions } from "@/services/firebase/training";
@@ -32,9 +34,7 @@ export default function UpcomingScheduleCard() {
 
         const upcomingSessions = sessions
           .filter((session) => {
-            const sessionDate = new Date(
-              `${session.date}T00:00:00`
-            );
+            const sessionDate = new Date(`${session.date}T00:00:00`);
 
             return (
               sessionDate >= today &&
@@ -43,23 +43,15 @@ export default function UpcomingScheduleCard() {
             );
           })
           .sort((a, b) => {
-            const dateComparison =
-              a.date.localeCompare(b.date);
-
-            if (dateComparison !== 0) {
-              return dateComparison;
-            }
-
+            const dateComparison = a.date.localeCompare(b.date);
+            if (dateComparison !== 0) return dateComparison;
             return a.time.localeCompare(b.time);
           })
           .slice(0, 3);
 
         setSchedule(upcomingSessions);
       } catch (error) {
-        console.error(
-          "Failed to load upcoming schedule:",
-          error
-        );
+        console.error("Failed to load upcoming schedule:", error);
       } finally {
         setLoading(false);
       }
@@ -69,95 +61,34 @@ export default function UpcomingScheduleCard() {
   }, []);
 
   return (
-    <DashboardCard className="group" hover accent="indigo">
-      {/* Header */}
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h3 className="text-xl font-semibold text-foreground">
-            Upcoming Schedule
-          </h3>
+    <DashboardCard accent="emerald">
+      <SectionHeading
+        title="Upcoming schedule"
+        subtitle="Your next training sessions"
+      />
 
-          <p className="mt-1 text-sm text-muted-foreground">
-            Your next scheduled training sessions
-          </p>
-        </div>
-
-        <div className="rounded-xl bg-indigo-500/10 p-3 text-indigo-500">
-          <CalendarDays size={22} />
-        </div>
-      </div>
-
-      {/* Loading */}
-      {loading && (
-        <div className="flex h-32 items-center justify-center">
-          <p className="text-muted-foreground">
-            Loading schedule...
-          </p>
-        </div>
-      )}
-
-      {/* Empty */}
-      {!loading && schedule.length === 0 && (
-        <div className="rounded-2xl border border-dashed border-border bg-muted/50 p-8 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-indigo-500/10">
-            <CalendarDays
-              size={22}
-              className="text-indigo-500"
-            />
-          </div>
-
-          <p className="mt-4 font-medium text-foreground">
-            No upcoming sessions
-          </p>
-
-          <p className="mt-1 text-sm text-muted-foreground">
-            Your upcoming training sessions will appear here.
-          </p>
-        </div>
-      )}
-
-      {/* Schedule */}
-      {!loading && schedule.length > 0 && (
-        <div className="space-y-4">
+      {loading ? (
+        <ListSkeleton />
+      ) : schedule.length === 0 ? (
+        <EmptyState
+          title="No upcoming sessions"
+          text="Plan your next session so you always know what is coming."
+          to="/training"
+          cta="Plan a session"
+        />
+      ) : (
+        <ul className="divide-y divide-border">
           {schedule.map((item) => (
-            <div
+            <MatchRow
               key={item.id}
-              className="rounded-2xl border border-border bg-muted p-4 transition hover:border-indigo-500/40"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h4 className="font-semibold text-foreground">
-                    {item.workout}
-                  </h4>
-
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {item.day}
-                  </p>
-                </div>
-
-                <div className="rounded-xl bg-indigo-500/10 p-2.5 text-indigo-500">
-                  <Dumbbell size={18} />
-                </div>
-              </div>
-
-              <div className="mt-3 flex flex-wrap gap-4 text-sm text-muted-foreground">
-                <div className="flex items-center gap-2">
-                  <Clock size={16} />
-                  {item.time}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Dumbbell size={16} />
-                  {item.type}
-                </div>
-
-                <div className="text-muted-foreground">
-                  {item.duration}
-                </div>
-              </div>
-            </div>
+              lead={item.day}
+              leadNote={item.time}
+              title={item.workout}
+              subtitle={item.type}
+              tag={item.duration ? <StatusTag>{item.duration}</StatusTag> : undefined}
+            />
           ))}
-        </div>
+        </ul>
       )}
     </DashboardCard>
   );

@@ -293,15 +293,7 @@ export async function addAthleteCoachNote(
   return payload;
 }
 
-export async function createAthleteRosterEntry(athleteData: {
-  name: string;
-  email: string;
-  position: string;
-  category: "FWD" | "MID" | "DEF" | "GK";
-  age: number;
-  teamId?: string;
-  teamName?: string;
-}) {
+export async function createAthleteRosterEntry() {
   throw new Error(
     "Roster accounts cannot be created from the coach client. Ask the athlete to register and join the squad with the team's invite code."
   );

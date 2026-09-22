@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { AuthProvider } from "@/app/providers/AuthProvider";
 
 import DashboardLayout from "@/app/layouts/DashboardLayout";
 import ProtectedRoute from "./ProtectedRoute";
@@ -7,6 +8,7 @@ import ProtectedRoute from "./ProtectedRoute";
 import LandingPage from "@/pages/LandingPage";
 import LoginPage from "@/features/auth/LoginPage";
 import RegisterPage from "@/features/auth/RegisterPage";
+import LegalPage from "@/pages/LegalPage";
 
 // Athlete features
 import DashboardPage from "@/features/athlete/dashboard/DashboardPage";
@@ -20,6 +22,7 @@ import SettingsPage from "@/features/athlete/settings/SettingsPage";
 // Coach features
 import CoachDashboard from "@/features/coach/dashboard/CoachDashboardPage";
 import CoachAthletesPage from "@/features/coach/athletes/CoachAthletesPage";
+
 import AthleteDetailPage from "@/features/coach/athletes/AthleteDetailPage";
 import CoachTeamsPage from "@/features/coach/teams/CoachTeamsPage";
 import CoachTrainingPage from "@/features/coach/training/CoachTrainingPage";
@@ -30,11 +33,14 @@ import ManagerDashboardPage from "@/features/manager/ManagerDashboardPage";
 export default function AppRouter() {
   return (
     <BrowserRouter>
+      <AuthProvider>
       <Routes>
         {/* Public Marketing & Auth */}
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/privacy" element={<LegalPage type="privacy" />} />
+        <Route path="/terms" element={<LegalPage type="terms" />} />
 
         {/* Protected Dashboard Shell */}
         <Route element={<ProtectedRoute />}>
@@ -103,6 +109,7 @@ export default function AppRouter() {
         {/* Global Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+     </AuthProvider>
     </BrowserRouter>
   );
 }

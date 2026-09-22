@@ -177,10 +177,19 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
         )[0];
 
       if (upcomingSession && profile?.trainingReminders !== false) {
+        // Show the date the way people say it, e.g. "Wednesday, 23 Sep".
+        const readableDate = new Date(
+          `${upcomingSession.date}T00:00:00`
+        ).toLocaleDateString(undefined, {
+          weekday: "long",
+          day: "numeric",
+          month: "short",
+        });
+
         generated.push({
           id: `training-${upcomingSession.id}`,
           title: "Upcoming training",
-          description: `${upcomingSession.workout} is scheduled for ${upcomingSession.date}.`,
+          description: `${upcomingSession.workout} is planned for ${readableDate}.`,
           type: "training",
           icon: CalendarDays,
         });
@@ -232,14 +241,14 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
     theme === "System" ? getSystemTheme() === "Dark" : theme === "Dark";
 
   return (
-    <header className="relative z-50 flex h-16 shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#070B0E]/90 px-6 backdrop-blur-xl text-neutral-100 selection:bg-[#4ADE80] selection:text-black">
-      {/* Left side: Menu trigger */}
+    <header className="relative z-50 flex h-16 shrink-0 items-center justify-between border-b border-white/8 bg-[#070B0E]/90 px-6 text-neutral-100 backdrop-blur-xl selection:bg-[#4ADE80] selection:text-black">
+      {/* Left side: menu button, only needed where the sidebar is a drawer */}
       <div className="flex items-center gap-4">
         <button
           type="button"
           onClick={onMenuClick}
           aria-label="Open menu"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#0B1017] text-neutral-400 transition hover:border-white/20 hover:text-white"
+          className="flex h-10 w-10 items-center justify-center rounded-md border border-white/10 bg-[#0B1017] text-neutral-400 transition hover:border-white/20 hover:text-white lg:hidden"
         >
           <Menu size={18} />
         </button>
@@ -253,11 +262,12 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
             type="button"
             onClick={handleNotificationClick}
             aria-label="Notifications"
-            className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#0B1017] text-neutral-400 transition hover:border-white/20 hover:text-white"
+            aria-expanded={notificationsOpen}
+            className="relative flex h-10 w-10 items-center justify-center rounded-md border border-white/10 bg-[#0B1017] text-neutral-400 transition hover:border-white/20 hover:text-white"
           >
             <Bell size={18} />
             {notifications.length > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#22C55E] px-1 font-mono text-[9px] font-black text-black shadow-[0_0_8px_rgba(34,197,94,0.6)]">
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#22C55E] px-1 text-[10px] font-black text-black">
                 {notifications.length > 9 ? "9+" : notifications.length}
               </span>
             )}
@@ -265,59 +275,60 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
 
           {/* Notifications Dropdown Panel */}
           {notificationsOpen && (
-            <div className="absolute right-0 top-14 z-50 w-80 sm:w-96 overflow-hidden rounded-2xl border border-white/10 bg-[#0B1017] shadow-[0_20px_60px_rgba(0,0,0,0.9)] backdrop-blur-2xl">
-              <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3.5">
+            <div className="absolute right-0 top-14 z-50 w-80 overflow-hidden rounded-md border border-white/10 bg-[#0B1017] shadow-[0_20px_60px_rgba(0,0,0,0.9)] sm:w-96">
+              <div className="flex items-center justify-between border-b border-white/8 px-4 py-3.5">
                 <div>
-                  <h3 className="text-sm font-bold text-white tracking-tight">
-                    Telemetry Alerts
+                  <h3 className="text-sm font-bold tracking-tight text-white">
+                    Notifications
                   </h3>
-                  <p className="text-[11px] text-neutral-400">
-                    Squad and conditioning diagnostics
+                  <p className="text-xs text-neutral-400">
+                    Updates about your training and recovery
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setNotificationsOpen(false)}
-                  className="rounded-lg p-1 text-neutral-500 hover:bg-white/5 hover:text-white transition"
+                  aria-label="Close notifications"
+                  className="rounded-md p-1 text-neutral-500 transition hover:bg-white/5 hover:text-white"
                 >
                   <X size={16} />
                 </button>
               </div>
 
               {loadingNotifications ? (
-                <div className="px-4 py-10 text-center text-xs text-neutral-500">
-                  Retrieving telemetry stream...
+                <div className="px-4 py-10 text-center text-sm text-neutral-400">
+                  Loading your notifications...
                 </div>
               ) : notifications.length === 0 ? (
                 <div className="px-4 py-10 text-center">
                   <CheckCircle2
-                    className="mx-auto text-[#22C55E] drop-shadow-[0_0_8px_rgba(34,197,94,0.4)]"
+                    className="mx-auto text-[#22C55E]"
                     size={28}
                   />
-                  <p className="mt-2.5 text-xs font-bold text-white">
-                    All telemetry reconciled
+                  <p className="mt-2.5 text-sm font-bold text-white">
+                    You&apos;re all caught up
                   </p>
-                  <p className="mt-0.5 text-[11px] text-neutral-500">
-                    No critical condition alerts pending.
+                  <p className="mt-0.5 text-xs text-neutral-400">
+                    No new notifications.
                   </p>
                 </div>
               ) : (
-                <div className="max-h-80 overflow-y-auto divide-y divide-white/[0.05]">
+                <div className="max-h-80 divide-y divide-white/5 overflow-y-auto">
                   {notifications.map((notification) => {
                     const Icon = notification.icon;
                     return (
                       <div
                         key={notification.id}
-                        className="flex gap-3 px-4 py-3.5 transition hover:bg-white/[0.03]"
+                        className="flex gap-3 px-4 py-3.5 transition hover:bg-white/3"
                       >
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#22C55E]/30 bg-[#22C55E]/10 text-[#22C55E]">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[#22C55E]/30 bg-[#22C55E]/10 text-[#22C55E]">
                           <Icon size={16} />
                         </div>
                         <div className="min-w-0">
-                          <p className="text-xs font-bold text-white">
+                          <p className="text-sm font-bold text-white">
                             {notification.title}
                           </p>
-                          <p className="mt-0.5 text-[11px] leading-relaxed text-neutral-400">
+                          <p className="mt-0.5 text-xs leading-relaxed text-neutral-400">
                             {notification.description}
                           </p>
                         </div>
@@ -337,7 +348,7 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
           aria-label={
             isDark ? "Switch to light theme" : "Switch to dark theme"
           }
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#0B1017] text-neutral-400 transition hover:border-white/20 hover:text-white"
+          className="flex h-10 w-10 items-center justify-center rounded-md border border-white/10 bg-[#0B1017] text-neutral-400 transition hover:border-white/20 hover:text-white"
         >
           {isDark ? (
             <Sun size={17} className="text-[#22C55E]" />
@@ -346,16 +357,16 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
           )}
         </button>
 
-        {/* User Identity Pill */}
-        <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#0B1017] px-3 py-1.5 transition hover:border-white/20">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#22C55E] text-xs font-black text-black shadow-[0_0_8px_rgba(34,197,94,0.3)]">
+        {/* User Identity */}
+        <div className="flex items-center gap-3 rounded-md border border-white/10 bg-[#0B1017] px-3 py-1.5 transition hover:border-white/20">
+          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#22C55E] text-sm font-black text-black">
             {initial}
           </div>
-          <div className="hidden sm:block text-left">
-            <p className="text-xs font-bold text-white leading-tight">
+          <div className="hidden text-left sm:block">
+            <p className="text-sm font-bold leading-tight text-white">
               {name}
             </p>
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#22C55E] leading-tight">
+            <p className="text-xs font-semibold capitalize leading-tight text-[#22C55E]">
               {role}
             </p>
           </div>

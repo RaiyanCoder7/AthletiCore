@@ -54,6 +54,11 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/teams/$(teamId)).data.coachId == request.auth.uid;
     }
 
+    // CHANGED: a session may only target a team the coach owns (or no team).
+    function teamIdOk(data) {
+      return data.get('teamId', null) == null || ownsTeam(data.teamId);
+    }
+
     // ============================================================
     // Users
     // ============================================================
@@ -70,11 +75,15 @@ service cloud.firestore {
           'name', 'email', 'role', 'createdAt'
         ]);
 
-      // Own profile, or an athlete profile belonging to this coach.
-      allow read: if isOwner(userId) || isConnectedCoach(userId);
+      // CHANGED: coach read is based on resource.data so that queries like
+      // where('coachIds', 'array-contains', uid) are allowed. Reads by ID
+      // behave exactly as before.
+      allow read: if isOwner(userId)
+        || (isCoach() && request.auth.uid in resource.data.coachIds);
 
-      // A user may edit their own profile, but cannot change
-      // authorization/relationship fields from the client.
+      // CHANGED: coach-owned fields (clearance, protocolNote, coachNotes)
+      // can no longer be edited by the athlete. Review 'notes', 'workload',
+      // 'availability' and 'status' and add any that only coaches should set.
       allow update: if isOwner(userId)
         && request.resource.data.role == resource.data.role
         && request.resource.data.email == resource.data.email
@@ -83,7 +92,10 @@ service cloud.firestore {
           'coachIds',
           'teamId',
           'teamName',
-          'email'
+          'email',
+          'clearance',
+          'protocolNote',
+          'coachNotes'
         ]);
 
       // A connected coach may only update coach-owned operational
@@ -152,20 +164,26 @@ service cloud.firestore {
           )
         );
 
+      // CHANGED: teamId must belong to the coach.
       allow create: if isCoach()
-        && request.resource.data.coachId == request.auth.uid;
+        && request.resource.data.coachId == request.auth.uid
+        && teamIdOk(request.resource.data);
 
-      allow update, delete: if isCoach()
+      // CHANGED: update no longer shares a rule with delete.
+      allow update: if isCoach()
         && resource.data.coachId == request.auth.uid
-        && request.resource.data.coachId == request.auth.uid;
+        && request.resource.data.coachId == request.auth.uid
+        && teamIdOk(request.resource.data);
+
+      // CHANGED: request.resource is null on delete, so it must not be read here.
+      allow delete: if isCoach()
+        && resource.data.coachId == request.auth.uid;
     }
 
     // ============================================================
     // Teams
     // ============================================================
     match /teams/{teamId} {
-      // Coach can access only their own teams.
-      // Athlete can read a team only when already a member.
       allow read: if ownsTeam(teamId)
         || (
           isAthlete()
@@ -185,7 +203,7 @@ service cloud.firestore {
       // Invitations
       // ----------------------------------------------------------
       match /invitations/{invitationId} {
-        allow read, update, delete: if ownsTeam(teamId);
+        allow read, delete: if ownsTeam(teamId);
 
         allow create: if ownsTeam(teamId)
           && request.resource.data.invitedBy == request.auth.uid
@@ -193,10 +211,12 @@ service cloud.firestore {
           && request.resource.data.email is string
           && request.resource.data.email.size() > 0;
 
-        // Direct client-side invitation acceptance is deliberately
-        // not allowed. Acceptance should be handled by a trusted
-        // backend/Cloud Function so coachIds and team membership
+        // CHANGED: the client may only cancel. Acceptance is handled by a
+        // trusted backend/Cloud Function so coachIds and team membership
         // cannot be forged.
+        allow update: if ownsTeam(teamId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status == 'cancelled';
       }
 
       // ----------------------------------------------------------

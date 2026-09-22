@@ -1,6 +1,9 @@
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
   GoogleAuthProvider,
+  sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -42,28 +45,56 @@ export async function registerUser(
   password: string,
   role: UserRole = "athlete"
 ): Promise<{ user: User; profile: UserProfile }> {
+  const cleanEmail = email.trim();
+  let user: User | null = null;
+  let profileCreated = false;
+
   try {
     const userCredential = await createUserWithEmailAndPassword(
       auth,
-      email,
+      cleanEmail,
       password
     );
 
-    const user = userCredential.user;
+    user = userCredential.user;
 
     await updateProfile(user, {
       displayName: name,
     });
 
-    await createUserProfile(user.uid, name, email, role);
+    await createUserProfile(user.uid, name, cleanEmail, role);
+    profileCreated = true;
+
+    // Best effort: a failed email must not fail the registration.
+    // Needed later so the user can accept team invitations.
+    try {
+      await sendEmailVerification(user);
+    } catch (verifyError) {
+      console.warn("Could not send verification email:", verifyError);
+    }
 
     const profile = await getUserProfile(user.uid);
 
     return {
       user,
-      profile: profile ?? { name, email, role },
+      profile: profile ?? {
+        name,
+        email: cleanEmail.toLowerCase(),
+        role,
+      },
     };
   } catch (error: any) {
+    // If the login was created but the profile could not be saved, remove the
+    // login so the person is not stuck with an account that has no profile
+    // (login would fail, and registering again would say "email in use").
+    if (user && !profileCreated) {
+      try {
+        await deleteUser(user);
+      } catch (rollbackError) {
+        console.error("Could not roll back partial registration:", rollbackError);
+      }
+    }
+
     console.error("Firebase registration error:", error);
     throw error;
   }
@@ -150,4 +181,12 @@ export async function loginWithGoogle(): Promise<GoogleAuthResult> {
 
 export async function logoutUser(): Promise<void> {
   await signOut(auth);
+}
+
+/* --------------------------------
+   Password Reset
+-------------------------------- */
+
+export async function resetPassword(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email.trim());
 }

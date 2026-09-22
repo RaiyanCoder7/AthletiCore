@@ -1,26 +1,27 @@
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 
-const accentStyles = {
-  blue: "from-blue-600 via-indigo-500 to-sky-400",
-  orange: "from-orange-500 via-amber-500 to-rose-500",
-  rose: "from-rose-500 via-pink-500 to-orange-400",
-  emerald: "from-emerald-500 via-teal-500 to-sky-400",
-  indigo: "from-indigo-600 via-blue-500 to-violet-500",
-} as const;
+/*
+ * Flat, square-cornered container with an optional green edge stripe.
+ *
+ * The accent names are kept so existing code such as accent="orange" still
+ * compiles, but every accent now draws the same green stripe. That gives the
+ * dashboard a single accent colour instead of a different colour per card.
+ */
+type Accent = "blue" | "orange" | "rose" | "emerald" | "indigo";
 
 type DashboardCardProps = {
   children: ReactNode;
   className?: string;
   hover?: boolean;
   id?: string;
-  accent?: keyof typeof accentStyles;
+  accent?: Accent;
 };
 
 export default function DashboardCard({
   children,
   className = "",
-  hover = false, // Disabled jumpy hover by default for dashboard telemetry
+  hover = false,
   id,
   accent,
 }: DashboardCardProps) {
@@ -34,28 +35,18 @@ export default function DashboardCard({
         flex
         flex-col
         overflow-hidden
-        rounded-2xl
+        rounded-sm
         border
-        border-border/80
+        border-border
         bg-card
         p-6
-        shadow-sm
-        shadow-slate-900/4
-        dark:shadow-black/20
-        transition-all
+        transition-colors
         duration-200
-        ${hover ? "hover:border-border hover:shadow-md" : ""}
+        ${accent ? "border-l-4 border-l-[#22C55E]" : ""}
+        ${hover ? "hover:border-foreground/30" : ""}
         ${className}
       `}
     >
-      {/* Sleek blended gradient accent strip */}
-      {accent && (
-        <div
-          aria-hidden="true"
-          className={`absolute inset-x-0 top-0 h-0.5 bg-linear-to-r ${accentStyles[accent]}`}
-        />
-      )}
-
       {children}
     </motion.div>
   );

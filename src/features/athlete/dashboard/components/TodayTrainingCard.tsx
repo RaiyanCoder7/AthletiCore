@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
-import { Clock, Dumbbell } from "lucide-react";
 
 import DashboardCard from "@/components/ui/DashboardCard";
 import SectionHeading from "@/components/ui/SectionHeading";
+import {
+  EmptyState,
+  ListSkeleton,
+  MatchRow,
+  StatusTag,
+} from "@/components/ui/MatchList";
 
 import { auth } from "@/services/firebase/firebase";
 import { getTrainingSessions } from "@/services/firebase/training";
@@ -34,16 +39,12 @@ export default function TodayTrainingCard() {
 
         const todaySessions = data.filter(
           (session) =>
-            session.date === todayString &&
-            session.status !== "Rest"
+            session.date === todayString && session.status !== "Rest"
         );
 
         setSessions(todaySessions);
       } catch (error) {
-        console.error(
-          "Failed to load today's training:",
-          error
-        );
+        console.error("Failed to load today's training:", error);
       } finally {
         setLoading(false);
       }
@@ -53,83 +54,40 @@ export default function TodayTrainingCard() {
   }, []);
 
   return (
-    <DashboardCard className="group" hover accent="orange">
+    <DashboardCard accent="emerald">
       <SectionHeading
-        title="Today's Training"
+        title="Today's training"
         subtitle="Your scheduled workouts for today"
-        action={
-          <div className="rounded-xl bg-primary/10 p-3 text-primary">
-            <Dumbbell size={22} />
-          </div>
-        }
       />
 
-      <div className="mt-6 space-y-4">
-        {/* Loading */}
-        {loading && (
-          <div className="rounded-2xl bg-muted p-5 text-center">
-            <p className="text-sm text-muted-foreground">
-              Loading today's training...
-            </p>
-          </div>
-        )}
-
-        {/* No Training */}
-        {!loading && sessions.length === 0 && (
-          <div className="rounded-2xl border border-dashed border-border bg-muted/50 p-6 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
-              <Dumbbell
-                size={22}
-                className="text-primary"
-              />
-            </div>
-
-            <p className="mt-3 font-medium text-foreground">
-              No training scheduled today
-            </p>
-
-            <p className="mt-1 text-sm text-muted-foreground">
-              Enjoy your recovery, or add a session to get started.
-            </p>
-          </div>
-        )}
-
-        {/* Today's Sessions */}
-        {!loading &&
-          sessions.map((session) => (
-            <div
+      {loading ? (
+        <ListSkeleton />
+      ) : sessions.length === 0 ? (
+        <EmptyState
+          title="No training scheduled today"
+          text="Rest up, or plan a session to keep your week on track."
+          to="/training"
+          cta="Plan a session"
+        />
+      ) : (
+        <ul className="divide-y divide-border">
+          {sessions.map((session) => (
+            <MatchRow
               key={session.id}
-              className="rounded-2xl bg-muted p-4 transition hover:bg-accent"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="font-medium text-foreground">
-                    {session.workout}
-                  </p>
-
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {session.type}
-                  </p>
-                </div>
-
-                <span
-                  className={`rounded-full px-3 py-1 text-xs font-medium ${
-                    session.status === "Completed"
-                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                      : "bg-primary/10 text-primary"
-                  }`}
-                >
+              lead={session.time}
+              title={session.workout}
+              subtitle={[session.type, session.duration]
+                .filter(Boolean)
+                .join(", ")}
+              tag={
+                <StatusTag tone={session.status === "Completed" ? "done" : "next"}>
                   {session.status}
-                </span>
-              </div>
-
-              <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-                <Clock size={16} />
-                {session.time} • {session.duration}
-              </div>
-            </div>
+                </StatusTag>
+              }
+            />
           ))}
-      </div>
+        </ul>
+      )}
     </DashboardCard>
   );
 }
