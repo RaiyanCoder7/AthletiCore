@@ -2,10 +2,10 @@ import {
   collection,
   query,
   where,
-  getDocs,
   getDoc,
   doc,
   addDoc,
+  setDoc,
   updateDoc,
   arrayUnion,
   onSnapshot,
@@ -409,21 +409,64 @@ export function subscribeToTeams(
   );
 }
 
+const MAX_CODE_ATTEMPTS = 8;
+
+/**
+ * Creates a team, then creates a matching teamCodes/{code} pointer document
+ * (see firestore.rules) so athletes can look the team up by code.
+ *
+ * These are two sequential writes, not one atomic batch. That is deliberate:
+ * Firestore security rules' get()/exists() calls inside a batch or
+ * transaction are not guaranteed to see the OTHER writes in that same
+ * batch, so a rule that checks "does this team exist and match" can behave
+ * unpredictably if the team and its code are created in the same atomic
+ * write. Creating the team first (and only then the code, once the team
+ * write has actually committed) keeps the rule's get() checks reliable. If
+ * the second write fails, the team exists but has no working code yet —
+ * harmless, and safely retried by calling this again or generating a new
+ * code for it.
+ */
 export async function createTeamSquad(
-  team: Omit<TeamSquadDoc, "id" | "coachId" | "createdAt">
+  team: Omit<TeamSquadDoc, "id" | "coachId" | "createdAt" | "inviteCode">
 ) {
   const coachId = auth.currentUser?.uid;
   if (!coachId) throw new Error("You must be signed in as a coach.");
-  const inviteCode = team.inviteCode || generateTeamCode(team.name);
 
   const docRef = await addDoc(collection(db, "teams"), {
     ...team,
     coachId,
-    inviteCode,
+    inviteCode: "",
     athleteIds: team.athleteIds || [],
     createdAt: serverTimestamp(),
   });
-  return docRef.id;
+
+  let lastError: unknown = null;
+
+  for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
+    const code = generateTeamCode(team.name);
+
+    try {
+      // Fails if this exact code already belongs to another team — there is
+      // no "update" rule for teamCodes, so an existing document can't be
+      // overwritten. That failure just means: try a different code.
+      await setDoc(doc(db, "teamCodes", code), {
+        teamId: docRef.id,
+        teamName: team.name,
+        coachId,
+      });
+
+      await updateDoc(doc(db, "teams", docRef.id), { inviteCode: code });
+      return docRef.id;
+    } catch (err) {
+      lastError = err;
+      // try again with a new random code
+    }
+  }
+
+  throw (
+    lastError ??
+    new Error("Could not generate a unique team code. Please try again.")
+  );
 }
 
 export async function joinTeamWithCode(athleteId: string, inviteCode: string) {
@@ -434,34 +477,39 @@ export async function joinTeamWithCode(athleteId: string, inviteCode: string) {
 
   const code = inviteCode.trim().toUpperCase();
 
-  const teamsRef = collection(db, "teams");
-  const q = query(teamsRef, where("inviteCode", "==", code));
-  const snap = await getDocs(q);
+  // A single get() by exact document path — this is what makes the code
+  // actually required: there is no way to list/browse this collection to
+  // find a valid code, unlike a filtered query on the teams collection.
+  const codeSnap = await getDoc(doc(db, "teamCodes", code));
 
-  if (snap.empty) {
+  if (!codeSnap.exists()) {
     throw new Error("Invalid team invite code. Please check with your coach.");
   }
 
-  const teamDoc = snap.docs[0];
-  const teamData = teamDoc.data();
-  const teamId = teamDoc.id;
+  const { teamId, teamName, coachId } = codeSnap.data() as {
+    teamId: string;
+    teamName: string;
+    coachId: string;
+  };
 
+  if (!teamId || !coachId) {
+    throw new Error("This team code is not set up correctly. Please ask your coach for a new one.");
+  }
+
+  // The security rules independently re-verify teamName/coachId against the
+  // real team document before allowing either write below, so a stale or
+  // tampered code document can't be used to forge a connection.
   await updateDoc(doc(db, "teams", teamId), {
     athleteIds: arrayUnion(athleteId),
   });
 
-  const coachId = teamData.coachId;
-  if (!coachId) {
-    throw new Error("This squad is missing a coach assignment.");
-  }
-
   await updateDoc(doc(db, "users", athleteId), {
-    teamId: teamId,
-    teamName: teamData.name || "Squad",
+    teamId,
+    teamName: teamName || "Team",
     coachIds: arrayUnion(coachId),
   });
 
-  return { teamId, teamName: teamData.name };
+  return { teamId, teamName };
 }
 
 /* --------------------------------------------------------------------------

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import DashboardCard from "@/components/ui/DashboardCard";
 import SectionHeading from "@/components/ui/SectionHeading";
+import Button from "@/components/ui/Button";
 
 import {
   Trophy,
@@ -30,13 +31,24 @@ const emptyForm = {
   competition: "",
 };
 
+// Win/draw/loss color is meaningful (a real result), so it stays distinct
+// from the app's single green accent used everywhere else.
+const RESULT_STYLES: Record<NonNullable<AthleteMatch["result"]>, string> = {
+  Win: "border-emerald-600/40 bg-emerald-500/10 text-emerald-700 dark:border-[#22C55E]/50 dark:text-[#22C55E]",
+  Draw: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  Loss: "border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-400",
+};
+
+const inputClass =
+  "w-full border border-border bg-muted/20 px-4 py-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-[#22C55E] focus:ring-1 focus:ring-[#22C55E]";
+const labelClass = "mb-1.5 block text-sm font-semibold text-muted-foreground";
+
 export default function MatchesCard() {
   const [matches, setMatches] = useState<AthleteMatch[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingMatch, setEditingMatch] =
-    useState<AthleteMatch | null>(null);
+  const [editingMatch, setEditingMatch] = useState<AthleteMatch | null>(null);
 
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -60,7 +72,11 @@ export default function MatchesCard() {
   };
 
   useEffect(() => {
-    loadMatches();
+    const timeoutId = window.setTimeout(() => {
+      void loadMatches();
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
   }, []);
 
   const openAddModal = () => {
@@ -71,20 +87,17 @@ export default function MatchesCard() {
 
   const openEditModal = (match: AthleteMatch) => {
     setEditingMatch(match);
-
     setForm({
       opponent: match.opponent ?? "",
       result: match.result ?? "Win",
       date: match.date ?? "",
       competition: match.competition ?? "",
     });
-
     setModalOpen(true);
   };
 
   const closeModal = () => {
     if (saving) return;
-
     setModalOpen(false);
     setEditingMatch(null);
     setForm(emptyForm);
@@ -92,7 +105,6 @@ export default function MatchesCard() {
 
   const handleSave = async () => {
     const user = auth.currentUser;
-
     if (!user) return;
 
     if (!form.opponent.trim()) {
@@ -111,11 +123,7 @@ export default function MatchesCard() {
       };
 
       if (editingMatch) {
-        await updateAthleteMatch(
-          user.uid,
-          editingMatch.id,
-          data
-        );
+        await updateAthleteMatch(user.uid, editingMatch.id, data);
       } else {
         await createAthleteMatch(user.uid, data);
       }
@@ -132,267 +140,177 @@ export default function MatchesCard() {
 
   const handleDelete = async (matchId: string) => {
     const user = auth.currentUser;
-
     if (!user) return;
 
-    const confirmed = window.confirm(
-      "Are you sure you want to delete this match?"
-    );
-
+    const confirmed = window.confirm("Delete this match?");
     if (!confirmed) return;
 
     try {
       await deleteAthleteMatch(user.uid, matchId);
-
-      setMatches((current) =>
-        current.filter((match) => match.id !== matchId)
-      );
+      setMatches((current) => current.filter((match) => match.id !== matchId));
     } catch (error) {
       console.error("Failed to delete match:", error);
       alert("Failed to delete match. Please try again.");
     }
   };
 
-  const wins = matches.filter(
-    (match) => match.result === "Win"
-  ).length;
-
-  const draws = matches.filter(
-    (match) => match.result === "Draw"
-  ).length;
-
-  const losses = matches.filter(
-    (match) => match.result === "Loss"
-  ).length;
+  const wins = matches.filter((match) => match.result === "Win").length;
+  const draws = matches.filter((match) => match.result === "Draw").length;
+  const losses = matches.filter((match) => match.result === "Loss").length;
 
   return (
     <>
-      <DashboardCard hover accent="blue">
+      <DashboardCard accent="emerald">
         <div className="flex items-start justify-between gap-4">
-          <SectionHeading
-            title="Matches"
-            subtitle="Match history and results"
-          />
+          <SectionHeading title="Matches" subtitle="Your match history and results" />
 
-          <button
-            type="button"
-            onClick={openAddModal}
-            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
-          >
-            <Plus size={17} />
-            Add Match
-          </button>
+          <Button variant="primary" size="sm" onClick={openAddModal}>
+            <Plus size={16} />
+            <span>Add match</span>
+          </Button>
         </div>
 
         {!loading && matches.length > 0 && (
-          <div className="mt-6 grid grid-cols-3 gap-3">
-            <div className="rounded-2xl border border-border bg-card p-4">
-              <p className="text-xs text-muted-foreground">
-                Wins
-              </p>
-
-              <p className="mt-1 text-2xl font-bold text-emerald-500">
+          <div className="mt-4 grid grid-cols-3 gap-3">
+            <div className="border border-border p-3.5">
+              <p className="text-xs text-muted-foreground">Wins</p>
+              <p className="mt-1 text-2xl font-black tabular-nums text-emerald-700 dark:text-[#22C55E]">
                 {wins}
               </p>
             </div>
-
-            <div className="rounded-2xl border border-border bg-card p-4">
-              <p className="text-xs text-muted-foreground">
-                Draws
-              </p>
-
-              <p className="mt-1 text-2xl font-bold text-yellow-500">
+            <div className="border border-border p-3.5">
+              <p className="text-xs text-muted-foreground">Draws</p>
+              <p className="mt-1 text-2xl font-black tabular-nums text-amber-700 dark:text-amber-400">
                 {draws}
               </p>
             </div>
-
-            <div className="rounded-2xl border border-border bg-card p-4">
-              <p className="text-xs text-muted-foreground">
-                Losses
-              </p>
-
-              <p className="mt-1 text-2xl font-bold text-red-500">
+            <div className="border border-border p-3.5">
+              <p className="text-xs text-muted-foreground">Losses</p>
+              <p className="mt-1 text-2xl font-black tabular-nums text-rose-700 dark:text-rose-400">
                 {losses}
               </p>
             </div>
           </div>
         )}
 
-        <div className="mt-6">
+        <div className="mt-4">
           {loading ? (
-            <div className="rounded-2xl border border-border bg-card p-8 text-center">
-              <p className="text-sm text-muted-foreground">
-                Loading matches...
-              </p>
+            <div className="border border-dashed border-border p-8 text-center">
+              <p className="text-sm text-muted-foreground">Loading matches...</p>
             </div>
           ) : matches.length === 0 ? (
-            <div className="rounded-2xl border border-border bg-card p-8 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                <Trophy size={24} />
+            <div className="border border-dashed border-border p-8 text-center">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center border border-[#22C55E]/30 bg-[#22C55E]/10 text-[#22C55E]">
+                <Trophy size={22} />
               </div>
-
-              <h4 className="mt-4 font-semibold text-card-foreground">
-                No matches yet
-              </h4>
-
-              <p className="mt-2 text-sm text-muted-foreground">
-                Add your first match to start building your
-                match history.
+              <h4 className="mt-4 text-base font-bold text-foreground">No matches yet</h4>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Add your first match to start your history.
               </p>
-
-              <button
-                type="button"
-                onClick={openAddModal}
-                className="mt-5 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
-              >
-                Add Your First Match
-              </button>
+              <div className="mt-5 flex justify-center">
+                <Button variant="primary" size="sm" onClick={openAddModal}>
+                  Add your first match
+                </Button>
+              </div>
             </div>
           ) : (
-            <div className="space-y-3">
-              {matches.map((match) => {
-                const resultClass =
-                  match.result === "Win"
-                    ? "bg-emerald-500/10 text-emerald-500"
-                    : match.result === "Loss"
-                    ? "bg-red-500/10 text-red-500"
-                    : "bg-yellow-500/10 text-yellow-500";
-
-                return (
-                  <div
-                    key={match.id}
-                    className="group flex items-center justify-between gap-4 rounded-2xl border border-border bg-card p-4 transition hover:border-primary/40"
-                  >
-                    <div className="flex min-w-0 items-center gap-4">
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                        <Trophy size={20} />
-                      </div>
-
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h4 className="truncate font-semibold text-card-foreground">
-                            vs {match.opponent}
-                          </h4>
-
-                          <span
-                            className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${resultClass}`}
-                          >
-                            {match.result}
-                          </span>
-                        </div>
-
-                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                          {match.competition && (
-                            <span>
-                              {match.competition}
-                            </span>
-                          )}
-
-                          {match.date && (
-                            <span className="flex items-center gap-1">
-                              <CalendarDays size={12} />
-                              {match.date}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+            <ul className="divide-y divide-border">
+              {matches.map((match) => (
+                <li key={match.id} className="group flex items-center justify-between gap-4 py-4">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="truncate text-base font-bold text-foreground">
+                        vs {match.opponent}
+                      </h4>
+                      <span
+                        className={`border px-2 py-0.5 text-xs font-bold uppercase tracking-wide ${
+                          RESULT_STYLES[match.result ?? "Win"]
+                        }`}
+                      >
+                        {match.result}
+                      </span>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openEditModal(match)
-                        }
-                        aria-label="Edit match"
-                        className="rounded-lg p-2 text-muted-foreground transition hover:bg-accent hover:text-foreground"
-                      >
-                        <Pencil size={16} />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleDelete(match.id)
-                        }
-                        aria-label="Delete match"
-                        className="rounded-lg p-2 text-muted-foreground transition hover:bg-red-500/10 hover:text-red-500"
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                      {match.competition && <span>{match.competition}</span>}
+                      {match.date && (
+                        <span className="flex items-center gap-1">
+                          <CalendarDays size={13} />
+                          {match.date}
+                        </span>
+                      )}
                     </div>
                   </div>
-                );
-              })}
-            </div>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(match)}
+                      aria-label="Edit match"
+                      className="p-2 text-muted-foreground transition hover:bg-muted/60 hover:text-foreground"
+                    >
+                      <Pencil size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(match.id)}
+                      aria-label="Delete match"
+                      className="p-2 text-muted-foreground transition hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       </DashboardCard>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-3xl border border-border bg-background p-6 shadow-2xl">
-            <div className="flex items-center justify-between">
+        <div className="fixed inset-0 z-100 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-lg border border-border bg-card p-6">
+            <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
-                <h3 className="text-xl font-bold text-foreground">
-                  {editingMatch
-                    ? "Edit Match"
-                    : "Add Match"}
+                <h3 className="text-base font-black text-foreground">
+                  {editingMatch ? "Edit match" : "Add match"}
                 </h3>
-
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {editingMatch
-                    ? "Update your match details."
-                    : "Add a match to your profile."}
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  {editingMatch ? "Update the details." : "Add a match to your history."}
                 </p>
               </div>
-
               <button
                 type="button"
                 onClick={closeModal}
                 disabled={saving}
-                className="rounded-xl p-2 text-muted-foreground transition hover:bg-accent hover:text-foreground"
+                aria-label="Close"
+                className="p-1.5 text-muted-foreground transition hover:bg-muted/40 hover:text-foreground"
               >
                 <X size={20} />
               </button>
             </div>
 
-            <div className="mt-6 space-y-4">
+            <div className="mt-5 space-y-4">
               <div>
-                <label className="mb-2 block text-sm font-medium text-foreground">
-                  Opponent
-                </label>
-
+                <label className={labelClass}>Opponent</label>
                 <input
                   type="text"
                   value={form.opponent}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      opponent: e.target.value,
-                    })
-                  }
+                  onChange={(e) => setForm({ ...form, opponent: e.target.value })}
                   placeholder="e.g. Hyderabad FC"
-                  className="w-full rounded-xl border border-border bg-card px-4 py-3 text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+                  className={inputClass}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-foreground">
-                    Result
-                  </label>
-
+                  <label className={labelClass}>Result</label>
                   <select
                     value={form.result}
                     onChange={(e) =>
-                      setForm({
-                        ...form,
-                        result:
-                          e.target.value as AthleteMatch["result"],
-                      })
+                      setForm({ ...form, result: e.target.value as AthleteMatch["result"] })
                     }
-                    className="w-full rounded-xl border border-border bg-card px-4 py-3 text-foreground outline-none focus:border-primary"
+                    className={inputClass}
                   >
                     <option value="Win">Win</option>
                     <option value="Draw">Draw</option>
@@ -401,67 +319,36 @@ export default function MatchesCard() {
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-foreground">
-                    Date
-                  </label>
-
+                  <label className={labelClass}>Date</label>
                   <input
                     type="date"
                     value={form.date}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        date: e.target.value,
-                      })
-                    }
-                    className="w-full rounded-xl border border-border bg-card px-4 py-3 text-foreground outline-none focus:border-primary"
+                    onChange={(e) => setForm({ ...form, date: e.target.value })}
+                    className={inputClass}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="mb-2 block text-sm font-medium text-foreground">
-                  Competition
-                </label>
-
+                <label className={labelClass}>Competition</label>
                 <input
                   type="text"
                   value={form.competition}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      competition: e.target.value,
-                    })
-                  }
+                  onChange={(e) => setForm({ ...form, competition: e.target.value })}
                   placeholder="e.g. University League"
-                  className="w-full rounded-xl border border-border bg-card px-4 py-3 text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+                  className={inputClass}
                 />
               </div>
             </div>
 
-            <div className="mt-6 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={closeModal}
-                disabled={saving}
-                className="rounded-xl border border-border px-4 py-2.5 text-sm font-medium text-foreground transition hover:bg-accent"
-              >
+            <div className="mt-6 flex justify-end gap-2 border-t border-border pt-4">
+              <Button variant="outline" size="sm" onClick={closeModal} disabled={saving}>
                 Cancel
-              </button>
-
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={saving}
-                className="flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <Check size={17} />
-                {saving
-                  ? "Saving..."
-                  : editingMatch
-                  ? "Update Match"
-                  : "Save Match"}
-              </button>
+              </Button>
+              <Button variant="primary" size="sm" onClick={handleSave} disabled={saving}>
+                <Check size={16} />
+                <span>{saving ? "Saving..." : editingMatch ? "Update match" : "Save match"}</span>
+              </Button>
             </div>
           </div>
         </div>

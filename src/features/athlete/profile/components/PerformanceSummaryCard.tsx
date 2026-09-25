@@ -10,36 +10,17 @@ import {
   HeartPulse,
   Clock,
   Dumbbell,
+  type LucideIcon,
 } from "lucide-react";
 
 import { auth } from "@/services/firebase/firebase";
-
-import {
-  getTrainingSessions,
-} from "@/services/firebase/training";
-
-import type {
-  TrainingSession,
-} from "@/services/firebase/training";
-
-import {
-  getLatestPerformanceTest,
-} from "@/services/firebase/performance";
-
-import {
-  getTodayRecovery,
-} from "@/services/firebase/recovery";
-
-import {
-  collection,
-  getDocs,
-} from "firebase/firestore";
-
+import { getTrainingSessions } from "@/services/firebase/training";
+import type { TrainingSession } from "@/services/firebase/training";
+import { getLatestPerformanceTest } from "@/services/firebase/performance";
+import { getTodayRecovery } from "@/services/firebase/recovery";
+import { collection, getDocs } from "firebase/firestore";
 import { db } from "@/services/firebase/firebase";
-
-import {
-  getAthleteMatches,
-} from "@/services/firebase/profile";
+import { getAthleteMatches } from "@/services/firebase/profile";
 
 interface PerformanceStats {
   fitness: number | null;
@@ -50,299 +31,160 @@ interface PerformanceStats {
   matches: number;
 }
 
-export default function PerformanceSummaryCard() {
-  const [stats, setStats] =
-    useState<PerformanceStats>({
-      fitness: null,
-      goals: null,
-      recovery: null,
-      trainingHours: 0,
-      sessions: 0,
-      matches: 0,
-    });
+interface StatTile {
+  title: string;
+  value: string;
+  subtitle: string;
+  icon: LucideIcon;
+}
 
-  const [loading, setLoading] =
-    useState(true);
+export default function PerformanceSummaryCard() {
+  const [stats, setStats] = useState<PerformanceStats>({
+    fitness: null,
+    goals: null,
+    recovery: null,
+    trainingHours: 0,
+    sessions: 0,
+    matches: 0,
+  });
+
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const loadPerformanceSummary =
-      async () => {
-        const user = auth.currentUser;
+    const loadPerformanceSummary = async () => {
+      const user = auth.currentUser;
 
-        if (!user) {
-          setLoading(false);
-          return;
+      if (!user) {
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const [
+          trainingSessions,
+          latestPerformance,
+          todayRecovery,
+          goalsSnapshot,
+          matches,
+        ] = await Promise.all([
+          getTrainingSessions(user.uid),
+          getLatestPerformanceTest(user.uid),
+          getTodayRecovery(user.uid),
+          getDocs(collection(db, "users", user.uid, "goals")),
+          getAthleteMatches(user.uid),
+        ]);
+
+        let fitness: number | null = null;
+
+        if (latestPerformance) {
+          const average =
+            (latestPerformance.sprintSpeed +
+              latestPerformance.strength +
+              latestPerformance.stamina +
+              latestPerformance.agility +
+              latestPerformance.accuracy +
+              latestPerformance.endurance) /
+            6;
+
+          fitness = Math.round(average);
         }
 
-        try {
-          /* -----------------------------
-             Load Firebase data
-          ----------------------------- */
+        const recovery = todayRecovery ? todayRecovery.recoveryScore : null;
+        const goals = goalsSnapshot.size;
 
-          const [
-            trainingSessions,
-            latestPerformance,
-            todayRecovery,
-            goalsSnapshot,
-            matches,
-          ] = await Promise.all([
-            getTrainingSessions(user.uid),
-            getLatestPerformanceTest(
-              user.uid
-            ),
-            getTodayRecovery(user.uid),
-            getDocs(
-              collection(
-                db,
-                "users",
-                user.uid,
-                "goals"
-              )
-            ),
-            getAthleteMatches(user.uid),
-          ]);
+        const completedSessions = trainingSessions.filter(
+          (session: TrainingSession) => session.status === "Completed"
+        );
 
-          /* -----------------------------
-             Fitness
-          ----------------------------- */
+        const totalMinutes = completedSessions.reduce((total, session) => {
+          const match = session.duration.match(/\d+/);
+          if (!match) return total;
+          return total + Number(match[0]);
+        }, 0);
 
-          let fitness: number | null =
-            null;
+        const totalHours = totalMinutes / 60;
 
-          if (latestPerformance) {
-            const average =
-              (
-                latestPerformance.sprintSpeed +
-                latestPerformance.strength +
-                latestPerformance.stamina +
-                latestPerformance.agility +
-                latestPerformance.accuracy +
-                latestPerformance.endurance
-              ) / 6;
-
-            fitness = Math.round(
-              average
-            );
-          }
-
-          /* -----------------------------
-             Recovery
-          ----------------------------- */
-
-          const recovery =
-            todayRecovery
-              ? todayRecovery.recoveryScore
-              : null;
-
-          /* -----------------------------
-             Goals
-          ----------------------------- */
-
-          const goals =
-            goalsSnapshot.size;
-
-          /* -----------------------------
-             Training Sessions
-          ----------------------------- */
-
-          const completedSessions =
-            trainingSessions.filter(
-              (
-                session: TrainingSession
-              ) =>
-                session.status ===
-                "Completed"
-            );
-
-          /* -----------------------------
-             Training Minutes
-          ----------------------------- */
-
-          const totalMinutes =
-            completedSessions.reduce(
-              (
-                total,
-                session
-              ) => {
-                const match =
-                  session.duration.match(
-                    /\d+/
-                  );
-
-                if (!match) {
-                  return total;
-                }
-
-                return (
-                  total +
-                  Number(match[0])
-                );
-              },
-              0
-            );
-
-          const totalHours =
-            totalMinutes / 60;
-
-          /* -----------------------------
-             Update stats
-          ----------------------------- */
-
-          setStats({
-            fitness,
-            goals,
-            recovery,
-            trainingHours:
-              Number(
-                totalHours.toFixed(1)
-              ),
-            sessions:
-              completedSessions.length,
-            matches: matches.length,
-          });
-        } catch (error) {
-          console.error(
-            "Failed to load performance summary:",
-            error
-          );
-        } finally {
-          setLoading(false);
-        }
-      };
+        setStats({
+          fitness,
+          goals,
+          recovery,
+          trainingHours: Number(totalHours.toFixed(1)),
+          sessions: completedSessions.length,
+          matches: matches.length,
+        });
+      } catch (error) {
+        console.error("Failed to load performance summary:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
 
     loadPerformanceSummary();
   }, []);
 
-  const statsData = [
+  const statsData: StatTile[] = [
     {
       title: "Fitness",
-      value: loading
-        ? "..."
-        : stats.fitness !== null
-        ? `${stats.fitness}%`
-        : "—",
-      subtitle:
-        stats.fitness !== null
-          ? "Latest performance rating"
-          : "No performance data",
-      icon: (
-        <Activity size={20} />
-      ),
-      color:
-        "text-green-600 dark:text-green-400 bg-green-500/10",
+      value: loading ? "–" : stats.fitness !== null ? `${stats.fitness}%` : "–",
+      subtitle: stats.fitness !== null ? "Latest performance rating" : "No performance data yet",
+      icon: Activity,
     },
-
     {
       title: "Matches",
-      value: loading
-        ? "..."
-        : String(stats.matches),
-      subtitle:
-        stats.matches === 0
-          ? "No matches recorded"
-          : "Matches played",
-      icon: <Trophy size={20} />,
-      color:
-        "text-yellow-600 dark:text-yellow-400 bg-yellow-500/10",
+      value: loading ? "–" : String(stats.matches),
+      subtitle: stats.matches === 0 ? "No matches recorded" : "Matches played",
+      icon: Trophy,
     },
-
     {
       title: "Goals",
-      value: loading
-        ? "..."
-        : String(stats.goals ?? 0),
-      subtitle:
-        stats.goals !== null
-          ? "Total goals"
-          : "No goal data",
-      icon: (
-        <Target size={20} />
-      ),
-      color:
-        "text-blue-600 dark:text-blue-400 bg-blue-500/10",
+      value: loading ? "–" : String(stats.goals ?? 0),
+      subtitle: "Total goals set",
+      icon: Target,
     },
-
     {
       title: "Recovery",
-      value: loading
-        ? "..."
-        : stats.recovery !== null
-        ? `${stats.recovery}%`
-        : "—",
-      subtitle:
-        stats.recovery !== null
-          ? "Today's recovery"
-          : "No recovery data",
-      icon: (
-        <HeartPulse size={20} />
-      ),
-      color:
-        "text-red-600 dark:text-red-400 bg-red-500/10",
+      value: loading ? "–" : stats.recovery !== null ? `${stats.recovery}%` : "–",
+      subtitle: stats.recovery !== null ? "Today's recovery" : "No recovery data today",
+      icon: HeartPulse,
     },
-
     {
       title: "Training",
-      value: loading
-        ? "..."
-        : `${stats.trainingHours}h`,
-      subtitle:
-        "Completed training time",
-      icon: (
-        <Clock size={20} />
-      ),
-      color:
-        "text-purple-600 dark:text-purple-400 bg-purple-500/10",
+      value: loading ? "–" : `${stats.trainingHours}h`,
+      subtitle: "Completed training time",
+      icon: Clock,
     },
-
     {
       title: "Sessions",
-      value: loading
-        ? "..."
-        : String(stats.sessions),
-      subtitle:
-        "Completed training sessions",
-      icon: (
-        <Dumbbell size={20} />
-      ),
-      color:
-        "text-cyan-600 dark:text-cyan-400 bg-cyan-500/10",
+      value: loading ? "–" : String(stats.sessions),
+      subtitle: "Completed training sessions",
+      icon: Dumbbell,
     },
   ];
 
   return (
-    <DashboardCard hover accent="blue">
+    <DashboardCard accent="emerald">
       <SectionHeading
-        title="Performance Summary"
-        subtitle="Overall athlete performance"
+        title="Performance summary"
+        subtitle="Your overall numbers at a glance"
       />
 
-      <div className="mt-8 grid grid-cols-2 gap-4">
-        {statsData.map(
-          (item) => (
-            <div
-              key={item.title}
-              className="rounded-2xl border border-border bg-muted/60 p-4 transition hover:border-primary/40"
-            >
-              <div
-                className={`mb-4 flex h-11 w-11 items-center justify-center rounded-xl ${item.color}`}
-              >
-                {item.icon}
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {statsData.map((item) => {
+          const Icon = item.icon;
+          return (
+            <div key={item.title} className="border border-border bg-muted/30 p-4">
+              <div className="flex h-9 w-9 items-center justify-center border border-[#22C55E]/30 bg-[#22C55E]/10 text-[#22C55E]">
+                <Icon size={18} />
               </div>
 
-              <p className="text-sm text-muted-foreground">
-                {item.title}
-              </p>
-
-              <h3 className="mt-2 text-2xl font-bold text-foreground">
+              <p className="mt-3 text-sm text-muted-foreground">{item.title}</p>
+              <h3 className="mt-1 text-2xl font-black tabular-nums text-foreground">
                 {item.value}
               </h3>
-
-              <p className="mt-1 text-xs text-muted-foreground">
-                {item.subtitle}
-              </p>
+              <p className="mt-1 text-xs text-muted-foreground">{item.subtitle}</p>
             </div>
-          )
-        )}
+          );
+        })}
       </div>
     </DashboardCard>
   );

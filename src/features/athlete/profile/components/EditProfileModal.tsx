@@ -1,12 +1,9 @@
 import { useEffect, useState } from "react";
-import { X, Lock } from "lucide-react";
+import { X, Lock, Check } from "lucide-react";
 
 import Button from "@/components/ui/Button";
 import { auth } from "@/services/firebase/firebase";
-import {
-  getUserProfile,
-  updateUserProfile,
-} from "@/services/firebase/users";
+import { getUserProfile, updateUserProfile } from "@/services/firebase/users";
 
 interface EditProfileModalProps {
   isOpen: boolean;
@@ -20,7 +17,6 @@ interface ProfileForm {
   height: string;
   weight: string;
   position: string;
-  team: string;
   dominantFoot: string;
   location: string;
 }
@@ -31,10 +27,13 @@ const emptyForm: ProfileForm = {
   height: "",
   weight: "",
   position: "",
-  team: "",
   dominantFoot: "",
   location: "",
 };
+
+const inputClass =
+  "w-full border border-border bg-muted/20 px-4 py-3 text-sm text-foreground outline-none transition focus:border-[#22C55E] focus:ring-1 focus:ring-[#22C55E]";
+const labelClass = "mb-1.5 block text-sm font-semibold text-muted-foreground";
 
 export default function EditProfileModal({
   isOpen,
@@ -42,6 +41,10 @@ export default function EditProfileModal({
   onSaved,
 }: EditProfileModalProps) {
   const [form, setForm] = useState<ProfileForm>(emptyForm);
+  // The squad name is display-only here — it can only change via the
+  // verified "Join a team" code flow, never through this form. See the
+  // bug note below on why it must never be sent from this component.
+  const [currentSquad, setCurrentSquad] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -50,7 +53,6 @@ export default function EditProfileModal({
 
     const loadProfile = async () => {
       const user = auth.currentUser;
-
       if (!user) return;
 
       try {
@@ -63,10 +65,10 @@ export default function EditProfileModal({
             height: profile.height ? String(profile.height) : "",
             weight: profile.weight ? String(profile.weight) : "",
             position: String(profile.position ?? ""),
-            team: String(profile.teamName ?? profile.team ?? ""),
             dominantFoot: String(profile.dominantFoot ?? ""),
             location: String(profile.location ?? ""),
           });
+          setCurrentSquad(profile.teamName || null);
         }
       } catch (err) {
         console.error("Failed to load profile:", err);
@@ -82,23 +84,18 @@ export default function EditProfileModal({
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
   ) => {
-    setForm({
-      ...form,
-      [e.target.name]: e.target.value,
-    });
+    setForm({ ...form, [e.target.name]: e.target.value });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const user = auth.currentUser;
-
     if (!user) {
       setError("You must be logged in.");
       return;
     }
 
-    // Determine category mapping for the coach roster
     let category: "FWD" | "MID" | "DEF" | "GK" = "MID";
     if (form.position === "Striker" || form.position === "Winger") {
       category = "FWD";
@@ -112,6 +109,13 @@ export default function EditProfileModal({
       setLoading(true);
       setError("");
 
+      // BUG FIX: this used to also send `team: form.team.trim()` from a
+      // freely-editable text input, even though the UI labeled it
+      // "read-only, join via code." That let an athlete set any team name
+      // they liked, which then displayed with a "verified" checkmark
+      // elsewhere in the profile — with zero real connection to an actual
+      // team or coach. Team membership now only ever changes through the
+      // verified "Join a team" code flow, never through this form.
       await updateUserProfile(user.uid, {
         name: form.name.trim(),
         age: form.age ? Number(form.age) : 20,
@@ -119,7 +123,6 @@ export default function EditProfileModal({
         weight: form.weight ? Number(form.weight) : 75,
         position: form.position || "Midfielder",
         category,
-        team: form.team.trim(),
         dominantFoot: form.dominantFoot || "Right",
         location: form.location.trim(),
       });
@@ -135,25 +138,22 @@ export default function EditProfileModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="w-full max-w-2xl rounded-2xl border border-border bg-background shadow-2xl">
-
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+      <div className="w-full max-w-2xl border border-border bg-card">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-6 py-5">
           <div>
-            <h2 className="text-xl font-bold text-foreground">
-              Edit Profile
-            </h2>
-
-            <p className="mt-1 text-sm text-muted-foreground">
-              Update your athlete biometrics and information
+            <h2 className="text-lg font-black text-foreground">Edit profile</h2>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              Update your details and personal information
             </p>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-2 text-muted-foreground transition hover:bg-accent hover:text-foreground"
+            aria-label="Close"
+            className="p-1.5 text-muted-foreground transition hover:bg-muted/40 hover:text-foreground"
           >
             <X size={20} />
           </button>
@@ -161,36 +161,28 @@ export default function EditProfileModal({
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="max-h-[70vh] overflow-y-auto p-6">
-
           {error && (
-            <div className="mb-5 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-400">
+            <div className="mb-5 border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-400">
               {error}
             </div>
           )}
 
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-
             {/* Name */}
             <div className="sm:col-span-2">
-              <label className="mb-2 block text-sm font-medium text-foreground">
-                Full Name
-              </label>
-
+              <label className={labelClass}>Full name</label>
               <input
                 name="name"
                 value={form.name}
                 onChange={handleChange}
                 required
-                className="w-full rounded-xl border border-border bg-card px-4 py-3 text-foreground outline-none transition focus:border-primary"
+                className={inputClass}
               />
             </div>
 
             {/* Age */}
             <div>
-              <label className="mb-2 block text-sm font-medium text-foreground">
-                Age
-              </label>
-
+              <label className={labelClass}>Age</label>
               <input
                 name="age"
                 type="number"
@@ -199,16 +191,13 @@ export default function EditProfileModal({
                 value={form.age}
                 onChange={handleChange}
                 required
-                className="w-full rounded-xl border border-border bg-card px-4 py-3 text-foreground outline-none transition focus:border-primary"
+                className={inputClass}
               />
             </div>
 
             {/* Height */}
             <div>
-              <label className="mb-2 block text-sm font-medium text-foreground">
-                Height (cm)
-              </label>
-
+              <label className={labelClass}>Height (cm)</label>
               <input
                 name="height"
                 type="number"
@@ -217,16 +206,13 @@ export default function EditProfileModal({
                 value={form.height}
                 onChange={handleChange}
                 required
-                className="w-full rounded-xl border border-border bg-card px-4 py-3 text-foreground outline-none transition focus:border-primary"
+                className={inputClass}
               />
             </div>
 
             {/* Weight */}
             <div>
-              <label className="mb-2 block text-sm font-medium text-foreground">
-                Weight (kg)
-              </label>
-
+              <label className={labelClass}>Weight (kg)</label>
               <input
                 name="weight"
                 type="number"
@@ -235,22 +221,19 @@ export default function EditProfileModal({
                 value={form.weight}
                 onChange={handleChange}
                 required
-                className="w-full rounded-xl border border-border bg-card px-4 py-3 text-foreground outline-none transition focus:border-primary"
+                className={inputClass}
               />
             </div>
 
             {/* Position */}
             <div>
-              <label className="mb-2 block text-sm font-medium text-foreground">
-                Position
-              </label>
-
+              <label className={labelClass}>Position</label>
               <select
                 name="position"
                 value={form.position}
                 onChange={handleChange}
                 required
-                className="w-full rounded-xl border border-border bg-card px-4 py-3 text-foreground outline-none transition focus:border-primary"
+                className={inputClass}
               >
                 <option value="">Select position</option>
                 <option value="Goalkeeper">Goalkeeper</option>
@@ -261,38 +244,35 @@ export default function EditProfileModal({
               </select>
             </div>
 
-            {/* Squad / Team */}
+            {/* Current squad — read-only display, not an editable field */}
             <div>
-              <div className="flex items-center justify-between mb-2">
-                <label className="block text-sm font-medium text-foreground">
-                  Current Squad
-                </label>
-                <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                  <Lock size={11} /> Join via Code
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className={labelClass + " mb-0"}>Current team</span>
+                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                  <Lock size={12} /> Join with a code
                 </span>
               </div>
 
-              <input
-                name="team"
-                value={form.team}
-                onChange={handleChange}
-                placeholder="Use 'Join Squad' on header"
-                className="w-full rounded-xl border border-border bg-card px-4 py-3 text-foreground outline-none transition focus:border-primary"
-              />
+              <div className="flex items-center border border-dashed border-border bg-muted/10 px-4 py-3 text-sm">
+                {currentSquad ? (
+                  <span className="font-bold text-foreground">{currentSquad}</span>
+                ) : (
+                  <span className="italic text-muted-foreground">
+                    Not on a team yet — use &quot;Join a team&quot; on your profile
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Dominant Foot */}
             <div>
-              <label className="mb-2 block text-sm font-medium text-foreground">
-                Dominant Foot
-              </label>
-
+              <label className={labelClass}>Dominant foot</label>
               <select
                 name="dominantFoot"
                 value={form.dominantFoot}
                 onChange={handleChange}
                 required
-                className="w-full rounded-xl border border-border bg-card px-4 py-3 text-foreground outline-none transition focus:border-primary"
+                className={inputClass}
               >
                 <option value="">Select foot</option>
                 <option value="Right">Right</option>
@@ -303,37 +283,27 @@ export default function EditProfileModal({
 
             {/* Location */}
             <div>
-              <label className="mb-2 block text-sm font-medium text-foreground">
-                Location
-              </label>
-
+              <label className={labelClass}>Location</label>
               <input
                 name="location"
                 value={form.location}
                 onChange={handleChange}
                 required
                 placeholder="City, Country"
-                className="w-full rounded-xl border border-border bg-card px-4 py-3 text-foreground outline-none transition focus:border-primary"
+                className={inputClass}
               />
             </div>
-
           </div>
 
           {/* Actions */}
-          <div className="mt-8 flex justify-end gap-3 border-t border-border pt-5">
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-border px-5 py-2.5 text-sm font-medium text-foreground transition hover:bg-accent"
-            >
+          <div className="mt-8 flex justify-end gap-2 border-t border-border pt-5">
+            <Button variant="outline" size="sm" type="button" onClick={onClose}>
               Cancel
-            </button>
-
-            <Button type="submit" disabled={loading}>
-              {loading ? "Saving..." : "Save Changes"}
             </Button>
-
+            <Button variant="primary" size="sm" type="submit" disabled={loading}>
+              <Check size={16} />
+              <span>{loading ? "Saving..." : "Save changes"}</span>
+            </Button>
           </div>
         </form>
       </div>

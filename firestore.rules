@@ -54,9 +54,43 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/teams/$(teamId)).data.coachId == request.auth.uid;
     }
 
-    // CHANGED: a session may only target a team the coach owns (or no team).
+    // A session may only target a team the coach owns (or no team).
     function teamIdOk(data) {
       return data.get('teamId', null) == null || ownsTeam(data.teamId);
+    }
+
+    // ------------------------------------------------------------
+    // Team self-join by invite code (client-side, temporary)
+    //
+    // Rules can only check the SHAPE of a write, not that the athlete
+    // actually typed the right code — that happens client-side, before
+    // this write is attempted. These functions make sure that whatever
+    // the client does, an athlete can only ever:
+    //   - add themselves (and no one else) to a team's athleteIds
+    //   - link themselves to that exact team's real coach (never an
+    //     arbitrary coachId), and only once
+    //   - never touch any other field on either document
+    // ------------------------------------------------------------
+
+    function joiningAsAthlete(data, priorData) {
+      return isAthlete()
+        && data.diff(priorData).affectedKeys().hasOnly(['athleteIds'])
+        && data.athleteIds.size() == priorData.get('athleteIds', []).size() + 1
+        && data.athleteIds.hasAll(priorData.get('athleteIds', []))
+        && data.athleteIds.hasAny([request.auth.uid])
+        && !priorData.get('athleteIds', []).hasAny([request.auth.uid]);
+    }
+
+    function joiningTeam(userId, data, priorData) {
+      return isOwner(userId)
+        && data.role == priorData.role
+        && data.email == priorData.email
+        && data.diff(priorData).affectedKeys().hasOnly(['teamId', 'teamName', 'coachIds'])
+        && data.teamId is string
+        && exists(/databases/$(database)/documents/teams/$(data.teamId))
+        && data.teamName == get(/databases/$(database)/documents/teams/$(data.teamId)).data.name
+        && !priorData.get('coachIds', []).hasAny([get(/databases/$(database)/documents/teams/$(data.teamId)).data.coachId])
+        && data.coachIds == priorData.get('coachIds', []).concat([get(/databases/$(database)/documents/teams/$(data.teamId)).data.coachId]);
     }
 
     // ============================================================
@@ -75,15 +109,15 @@ service cloud.firestore {
           'name', 'email', 'role', 'createdAt'
         ]);
 
-      // CHANGED: coach read is based on resource.data so that queries like
+      // Coach read is based on resource.data so that queries like
       // where('coachIds', 'array-contains', uid) are allowed. Reads by ID
       // behave exactly as before.
       allow read: if isOwner(userId)
         || (isCoach() && request.auth.uid in resource.data.coachIds);
 
-      // CHANGED: coach-owned fields (clearance, protocolNote, coachNotes)
-      // can no longer be edited by the athlete. Review 'notes', 'workload',
-      // 'availability' and 'status' and add any that only coaches should set.
+      // A user may edit their own profile, but cannot change
+      // authorization/relationship fields from the client, other than
+      // through the dedicated team-join path below.
       allow update: if isOwner(userId)
         && request.resource.data.role == resource.data.role
         && request.resource.data.email == resource.data.email
@@ -98,6 +132,10 @@ service cloud.firestore {
           'coachNotes'
         ]);
 
+      // Team self-join by invite code (see joiningTeam() above for what
+      // this does and does not verify).
+      allow update: if joiningTeam(userId, request.resource.data, resource.data);
+
       // A connected coach may only update coach-owned operational
       // fields on an athlete profile.
       allow update: if isConnectedCoach(userId)
@@ -110,6 +148,8 @@ service cloud.firestore {
           'status',
           'notes',
           'workload',
+          'workloadCapPercent',
+          'fitnessScore',
           'protocolNote',
           'coachNotes',
           'lastActive',
@@ -164,27 +204,61 @@ service cloud.firestore {
           )
         );
 
-      // CHANGED: teamId must belong to the coach.
       allow create: if isCoach()
         && request.resource.data.coachId == request.auth.uid
         && teamIdOk(request.resource.data);
 
-      // CHANGED: update no longer shares a rule with delete.
       allow update: if isCoach()
         && resource.data.coachId == request.auth.uid
         && request.resource.data.coachId == request.auth.uid
         && teamIdOk(request.resource.data);
 
-      // CHANGED: request.resource is null on delete, so it must not be read here.
       allow delete: if isCoach()
         && resource.data.coachId == request.auth.uid;
+    }
+
+    // ============================================================
+    // Team invite codes (teamCodes/{code})
+    //
+    // A separate collection so an athlete can look a team up by code with a
+    // single get() on a known document path, without ever being able to
+    // list or enumerate every team or every code. Firestore's get() only
+    // succeeds if the caller already has the exact document ID (the code
+    // itself) — there is no way to browse this collection the way a list
+    // query on /teams would have allowed.
+    // ============================================================
+    match /teamCodes/{code} {
+      // Anyone signed in can look up a SPECIFIC code they already have.
+      // This cannot be used to browse or guess codes: list is denied
+      // below, and get only succeeds for a document path already known.
+      allow get: if isAuthenticated();
+      allow list: if false;
+
+      // Only the coach who actually owns the referenced team may create
+      // its code pointer, and only with a name that matches the real
+      // team — so a coach cannot register a code for someone else's
+      // team, and an athlete cannot create a fake code document at all.
+      allow create: if isCoach()
+        && request.resource.data.keys().hasOnly(['teamId', 'teamName', 'coachId'])
+        && request.resource.data.coachId == request.auth.uid
+        && exists(/databases/$(database)/documents/teams/$(request.resource.data.teamId))
+        && get(/databases/$(database)/documents/teams/$(request.resource.data.teamId)).data.coachId == request.auth.uid
+        && get(/databases/$(database)/documents/teams/$(request.resource.data.teamId)).data.name == request.resource.data.teamName;
+
+      // No update/delete rule: a code document, once created, cannot be
+      // overwritten or hijacked by anyone (including its own coach) —
+      // attempting to write to an existing code path is denied by
+      // default since there is no allow-update rule here. To rotate a
+      // code, create a new one instead.
     }
 
     // ============================================================
     // Teams
     // ============================================================
     match /teams/{teamId} {
-      allow read: if ownsTeam(teamId)
+      // Fetching a specific team by ID stays restricted to the owning
+      // coach or an existing member.
+      allow get: if ownsTeam(teamId)
         || (
           isAthlete()
           && resource.data.athleteIds.hasAny([request.auth.uid])
@@ -196,6 +270,9 @@ service cloud.firestore {
       allow update: if ownsTeam(teamId)
         && request.resource.data.coachId == resource.data.coachId
         && request.resource.data.coachId == request.auth.uid;
+
+      // Athlete self-join by invite code (see joiningAsAthlete() above).
+      allow update: if joiningAsAthlete(request.resource.data, resource.data);
 
       allow delete: if ownsTeam(teamId);
 
@@ -211,9 +288,9 @@ service cloud.firestore {
           && request.resource.data.email is string
           && request.resource.data.email.size() > 0;
 
-        // CHANGED: the client may only cancel. Acceptance is handled by a
-        // trusted backend/Cloud Function so coachIds and team membership
-        // cannot be forged.
+        // The client may only cancel. Acceptance is handled by a trusted
+        // backend/Cloud Function so coachIds and team membership cannot
+        // be forged.
         allow update: if ownsTeam(teamId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && request.resource.data.status == 'cancelled';
