@@ -1,35 +1,20 @@
 import { useEffect, useState } from "react";
-import {
-  Activity,
-  CheckCircle2,
-  Clock,
-  Dumbbell,
-  X,
-} from "lucide-react";
+import { Activity, CheckCircle2, Clock, Dumbbell, X } from "lucide-react";
 
 import DashboardCard from "@/components/ui/DashboardCard";
 import SectionHeading from "@/components/ui/SectionHeading";
+import Button from "@/components/ui/Button";
 
 import { auth } from "@/services/firebase/firebase";
-import {
-  getTrainingSessions,
-  updateTrainingSessionStatus,
-} from "@/services/firebase/training";
+import { getTrainingSessions, updateTrainingSessionStatus } from "@/services/firebase/training";
 
 import type { TrainingSession } from "@/services/firebase/training";
 
 export default function WorkoutSessionCards() {
   const [workouts, setWorkouts] = useState<TrainingSession[]>([]);
   const [loading, setLoading] = useState(true);
-
-  const [selectedWorkout, setSelectedWorkout] =
-    useState<TrainingSession | null>(null);
-
+  const [selectedWorkout, setSelectedWorkout] = useState<TrainingSession | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
-
-  /* -----------------------------
-     Load Workouts
-  ----------------------------- */
 
   const loadWorkouts = async () => {
     const user = auth.currentUser;
@@ -42,295 +27,144 @@ export default function WorkoutSessionCards() {
 
     try {
       const sessions = await getTrainingSessions(user.uid);
-
       setWorkouts(sessions);
     } catch (error) {
-      console.error(
-        "Failed to load workout sessions:",
-        error
-      );
+      console.error("Failed to load workout sessions:", error);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadWorkouts();
+    void Promise.resolve().then(loadWorkouts);
   }, []);
-
-  /* -----------------------------
-     Start Workout
-  ----------------------------- */
 
   const handleStartWorkout = async () => {
     const user = auth.currentUser;
-
-    if (!user || !selectedWorkout?.id) {
-      return;
-    }
+    if (!user || !selectedWorkout?.id) return;
 
     setActionLoading(true);
 
     try {
-      await updateTrainingSessionStatus(
-        user.uid,
-        selectedWorkout.id,
-        "In Progress"
-      );
-
-      // Reload from Firebase
+      await updateTrainingSessionStatus(user.uid, selectedWorkout.id, "In Progress");
       await loadWorkouts();
-
-      // Update currently selected workout
-      setSelectedWorkout((current) =>
-        current
-          ? {
-              ...current,
-              status: "In Progress",
-            }
-          : null
-      );
+      setSelectedWorkout((current) => (current ? { ...current, status: "In Progress" } : null));
     } catch (error) {
-      console.error(
-        "Failed to start workout:",
-        error
-      );
-
-      alert(
-        "Failed to start workout. Please try again."
-      );
+      console.error("Failed to start workout:", error);
+      alert("Failed to start workout. Please try again.");
     } finally {
       setActionLoading(false);
     }
   };
-
-  /* -----------------------------
-     Complete Workout
-  ----------------------------- */
 
   const handleCompleteWorkout = async () => {
     const user = auth.currentUser;
-
-    if (!user || !selectedWorkout?.id) {
-      return;
-    }
+    if (!user || !selectedWorkout?.id) return;
 
     setActionLoading(true);
 
     try {
-      await updateTrainingSessionStatus(
-        user.uid,
-        selectedWorkout.id,
-        "Completed"
-      );
-
-      // Reload from Firebase
+      await updateTrainingSessionStatus(user.uid, selectedWorkout.id, "Completed");
       await loadWorkouts();
-
-      // Update currently selected workout
-      setSelectedWorkout((current) =>
-        current
-          ? {
-              ...current,
-              status: "Completed",
-            }
-          : null
-      );
+      setSelectedWorkout((current) => (current ? { ...current, status: "Completed" } : null));
     } catch (error) {
-      console.error(
-        "Failed to complete workout:",
-        error
-      );
-
-      alert(
-        "Failed to complete workout. Please try again."
-      );
+      console.error("Failed to complete workout:", error);
+      alert("Failed to complete workout. Please try again.");
     } finally {
       setActionLoading(false);
     }
   };
-
-  /* -----------------------------
-     Loading State
-  ----------------------------- */
 
   if (loading) {
     return (
       <section>
-        <SectionHeading
-          title="Workout Sessions"
-          subtitle="Recent and active training sessions"
-        />
-
-        <div className="mt-6 rounded-2xl border border-border bg-muted/50 p-8 text-center">
-          <p className="text-muted-foreground">
-            Loading workout sessions...
-          </p>
+        <SectionHeading title="Workout sessions" subtitle="Recent and active training sessions" />
+        <div className="mt-6 border border-border bg-muted/20 p-8 text-center">
+          <p className="text-sm text-muted-foreground">Loading...</p>
         </div>
       </section>
     );
   }
-
-  /* -----------------------------
-     Empty State
-  ----------------------------- */
 
   if (workouts.length === 0) {
     return (
       <section>
-        <SectionHeading
-          title="Workout Sessions"
-          subtitle="Recent and active training sessions"
-        />
-
-        <div className="mt-6 rounded-2xl border border-border bg-muted/50 p-8 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-500/10">
-            <Dumbbell
-              size={24}
-              className="text-orange-500"
-            />
+        <SectionHeading title="Workout sessions" subtitle="Recent and active training sessions" />
+        <div className="mt-6 border border-border bg-muted/20 p-8 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center border border-[#22C55E]/30 bg-[#22C55E]/10 text-[#22C55E]">
+            <Dumbbell size={22} />
           </div>
-
-          <p className="mt-4 font-medium text-foreground">
-            No workout sessions yet
-          </p>
-
-          <p className="mt-1 text-sm text-muted-foreground">
-            Add a training session to see it here.
-          </p>
+          <p className="mt-4 text-base font-bold text-foreground">No workout sessions yet</p>
+          <p className="mt-1 text-sm text-muted-foreground">Add a training session to see it here.</p>
         </div>
       </section>
     );
   }
 
-  /* -----------------------------
-     Workout Cards
-  ----------------------------- */
-
   return (
     <>
       <section>
-        <SectionHeading
-          title="Workout Sessions"
-          subtitle="Recent and active training sessions"
-        />
+        <SectionHeading title="Workout sessions" subtitle="Recent and active training sessions" />
 
         <div className="mt-6 grid gap-6 lg:grid-cols-3">
           {workouts.map((workout) => {
-            const isCompleted =
-              workout.status === "Completed";
-
-            const isInProgress =
-              workout.status === "In Progress";
-
-            const progress = isCompleted
-              ? 100
-              : isInProgress
-                ? 50
-                : 0;
+            const isCompleted = workout.status === "Completed";
+            const isInProgress = workout.status === "In Progress";
 
             return (
-              <DashboardCard
-                key={workout.id}
-                className="group"
-                accent="orange"
-              >
-                {/* Header */}
+              <DashboardCard key={workout.id} accent="emerald">
                 <div className="flex items-start justify-between">
-                  <div className="rounded-2xl bg-orange-500/10 p-3 text-orange-500">
-                    <Dumbbell size={22} />
+                  <div className="border border-[#22C55E]/30 bg-[#22C55E]/10 p-2.5 text-[#22C55E]">
+                    <Dumbbell size={20} />
                   </div>
 
                   {isCompleted ? (
-                    <CheckCircle2
-                      size={20}
-                      className="text-emerald-500"
-                    />
+                    <CheckCircle2 size={20} className="text-emerald-600 dark:text-[#22C55E]" />
                   ) : (
-                    <Activity
-                      size={20}
-                      className={
-                        isInProgress
-                          ? "animate-pulse text-orange-500"
-                          : "text-yellow-600 dark:text-yellow-400"
-                      }
-                    />
+                    <Activity size={20} className={isInProgress ? "animate-pulse text-amber-500" : "text-muted-foreground"} />
                   )}
                 </div>
 
-                {/* Title */}
-                <h3 className="mt-6 text-lg font-semibold text-foreground">
-                  {workout.workout}
-                </h3>
+                <h3 className="mt-6 text-lg font-bold text-foreground">{workout.workout}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{workout.type}</p>
 
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {workout.type}
-                </p>
-
-                {/* Details */}
                 <div className="mt-6 grid grid-cols-2 gap-3">
-                  {/* Duration */}
-                  <div className="rounded-xl bg-muted/60 p-3">
+                  <div className="border border-border bg-muted/20 p-3">
                     <div className="flex items-center gap-2 text-muted-foreground">
-                      <Clock size={14} />
-
-                      <span className="text-xs">
-                        Duration
-                      </span>
+                      <Clock size={13} />
+                      <span className="text-xs">Duration</span>
                     </div>
-
-                    <p className="mt-1 font-medium text-foreground">
-                      {workout.duration}
-                    </p>
+                    <p className="mt-1 text-sm font-bold text-foreground">{workout.duration}</p>
                   </div>
 
-                  {/* Time */}
-                  <div className="rounded-xl bg-muted/60 p-3">
+                  <div className="border border-border bg-muted/20 p-3">
                     <div className="flex items-center gap-2 text-muted-foreground">
-                      <Clock size={14} />
-
-                      <span className="text-xs">
-                        Time
-                      </span>
+                      <Clock size={13} />
+                      <span className="text-xs">Time</span>
                     </div>
-
-                    <p className="mt-1 font-medium text-foreground">
-                      {workout.time}
-                    </p>
+                    <p className="mt-1 text-sm font-bold text-foreground">{workout.time}</p>
                   </div>
 
-                  {/* Type */}
-                  <div className="rounded-xl bg-muted/60 p-3">
+                  <div className="border border-border bg-muted/20 p-3">
                     <div className="flex items-center gap-2 text-muted-foreground">
-                      <Dumbbell size={14} />
-
-                      <span className="text-xs">
-                        Type
-                      </span>
+                      <Dumbbell size={13} />
+                      <span className="text-xs">Type</span>
                     </div>
-
-                    <p className="mt-1 font-medium text-foreground">
-                      {workout.type}
-                    </p>
+                    <p className="mt-1 text-sm font-bold text-foreground">{workout.type}</p>
                   </div>
 
-                  {/* Status */}
-                  <div className="rounded-xl bg-muted/60 p-3">
+                  <div className="border border-border bg-muted/20 p-3">
                     <div className="flex items-center gap-2 text-muted-foreground">
-                      <Activity size={14} />
-
-                      <span className="text-xs">
-                        Status
-                      </span>
+                      <Activity size={13} />
+                      <span className="text-xs">Status</span>
                     </div>
-
                     <p
-                      className={`mt-1 font-medium ${
+                      className={`mt-1 text-sm font-bold ${
                         isCompleted
-                          ? "text-emerald-600 dark:text-emerald-400"
+                          ? "text-emerald-600 dark:text-[#22C55E]"
                           : isInProgress
-                            ? "text-orange-600 dark:text-orange-400"
-                            : "text-yellow-600 dark:text-yellow-400"
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-muted-foreground"
                       }`}
                     >
                       {workout.status}
@@ -338,136 +172,88 @@ export default function WorkoutSessionCards() {
                   </div>
                 </div>
 
-                {/* Progress */}
+                {/* Progress: only Completed is a real, known quantity (100%).
+                    "In Progress" has no real percentage to show, so it's an
+                    indeterminate bar rather than an invented number. */}
                 <div className="mt-6">
                   <div className="mb-2 flex justify-between">
-                    <span className="text-xs text-muted-foreground">
-                      Progress
-                    </span>
-
-                    <span className="text-xs font-medium text-foreground">
-                      {progress}%
+                    <span className="text-xs text-muted-foreground">Progress</span>
+                    <span className="text-xs font-bold text-foreground">
+                      {isCompleted ? "100%" : isInProgress ? "In progress" : "Not started"}
                     </span>
                   </div>
 
-                  <div className="h-2 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        isCompleted
-                          ? "bg-emerald-500"
-                          : "bg-orange-500"
-                      }`}
-                      style={{
-                        width: `${progress}%`,
-                      }}
-                    />
+                  <div className="h-2 overflow-hidden bg-muted">
+                    {isCompleted ? (
+                      <div className="h-full w-full bg-[#22C55E]" />
+                    ) : isInProgress ? (
+                      <div className="h-full w-1/3 animate-pulse bg-amber-500" />
+                    ) : (
+                      <div className="h-full w-0 bg-[#22C55E]" />
+                    )}
                   </div>
                 </div>
 
-                {/* Action */}
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedWorkout(workout)
-                  }
-                  className={`mt-6 w-full rounded-xl py-3 text-sm font-semibold transition ${
-                    isCompleted
-                      ? "bg-muted text-foreground hover:bg-accent"
-                      : "bg-primary text-primary-foreground hover:bg-primary/90"
-                  }`}
+                <Button
+                  variant={isCompleted ? "outline" : "primary"}
+                  size="md"
+                  className="mt-6 w-full"
+                  onClick={() => setSelectedWorkout(workout)}
                 >
-                  {isCompleted
-                    ? "View Workout"
-                    : isInProgress
-                      ? "Continue Workout"
-                      : "Start Workout"}
-                </button>
+                  {isCompleted ? "View workout" : isInProgress ? "Continue workout" : "Start workout"}
+                </Button>
               </DashboardCard>
             );
           })}
         </div>
       </section>
 
-      {/* Workout Modal */}
       {selectedWorkout && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-background p-6 shadow-2xl">
-
-            {/* Header */}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md border border-border bg-card p-6">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
-                <div className="rounded-xl bg-orange-500/10 p-3 text-orange-500">
-                  <Dumbbell size={22} />
+                <div className="border border-[#22C55E]/30 bg-[#22C55E]/10 p-2.5 text-[#22C55E]">
+                  <Dumbbell size={20} />
                 </div>
-
                 <div>
-                  <h2 className="text-xl font-bold text-foreground">
-                    {selectedWorkout.workout}
-                  </h2>
-
-                  <p className="text-sm text-muted-foreground">
-                    {selectedWorkout.type}
-                  </p>
+                  <h2 className="text-lg font-black text-foreground">{selectedWorkout.workout}</h2>
+                  <p className="text-sm text-muted-foreground">{selectedWorkout.type}</p>
                 </div>
               </div>
 
               <button
                 type="button"
-                onClick={() =>
-                  setSelectedWorkout(null)
-                }
-                className="rounded-xl p-2 text-muted-foreground transition hover:bg-accent hover:text-foreground"
+                onClick={() => setSelectedWorkout(null)}
+                aria-label="Close"
+                className="p-1.5 text-muted-foreground transition hover:bg-muted/40 hover:text-foreground"
               >
                 <X size={20} />
               </button>
             </div>
 
-            {/* Details */}
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-card p-4">
-                <p className="text-xs text-muted-foreground">
-                  Date
-                </p>
-
-                <p className="mt-1 font-medium text-foreground">
-                  {selectedWorkout.date}
-                </p>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <div className="border border-border bg-muted/20 p-3.5">
+                <p className="text-xs text-muted-foreground">Date</p>
+                <p className="mt-0.5 text-sm font-bold text-foreground">{selectedWorkout.date}</p>
               </div>
-
-              <div className="rounded-xl bg-card p-4">
-                <p className="text-xs text-muted-foreground">
-                  Time
-                </p>
-
-                <p className="mt-1 font-medium text-foreground">
-                  {selectedWorkout.time}
-                </p>
+              <div className="border border-border bg-muted/20 p-3.5">
+                <p className="text-xs text-muted-foreground">Time</p>
+                <p className="mt-0.5 text-sm font-bold text-foreground">{selectedWorkout.time}</p>
               </div>
-
-              <div className="rounded-xl bg-card p-4">
-                <p className="text-xs text-muted-foreground">
-                  Duration
-                </p>
-
-                <p className="mt-1 font-medium text-foreground">
-                  {selectedWorkout.duration}
-                </p>
+              <div className="border border-border bg-muted/20 p-3.5">
+                <p className="text-xs text-muted-foreground">Duration</p>
+                <p className="mt-0.5 text-sm font-bold text-foreground">{selectedWorkout.duration}</p>
               </div>
-
-              <div className="rounded-xl bg-card p-4">
-                <p className="text-xs text-muted-foreground">
-                  Status
-                </p>
-
+              <div className="border border-border bg-muted/20 p-3.5">
+                <p className="text-xs text-muted-foreground">Status</p>
                 <p
-                  className={`mt-1 font-medium ${
-                    selectedWorkout.status ===
-                    "Completed"
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : selectedWorkout.status ===
-                        "In Progress"
-                        ? "text-orange-600 dark:text-orange-400"
-                        : "text-yellow-600 dark:text-yellow-400"
+                  className={`mt-0.5 text-sm font-bold ${
+                    selectedWorkout.status === "Completed"
+                      ? "text-emerald-600 dark:text-[#22C55E]"
+                      : selectedWorkout.status === "In Progress"
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-muted-foreground"
                   }`}
                 >
                   {selectedWorkout.status}
@@ -475,49 +261,22 @@ export default function WorkoutSessionCards() {
               </div>
             </div>
 
-            {/* Completed */}
-            {selectedWorkout.status ===
-            "Completed" ? (
-              <div className="mt-6 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-5 text-center">
-                <CheckCircle2
-                  size={32}
-                  className="mx-auto text-emerald-500"
-                />
-
-                <h3 className="mt-3 font-semibold text-foreground">
-                  Workout Completed
-                </h3>
-
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Great job! This training session has
-                  been completed.
-                </p>
+            {selectedWorkout.status === "Completed" ? (
+              <div className="mt-6 border border-[#22C55E]/30 bg-[#22C55E]/5 p-5 text-center">
+                <CheckCircle2 size={28} className="mx-auto text-[#22C55E]" />
+                <h3 className="mt-3 text-base font-bold text-foreground">Workout completed</h3>
+                <p className="mt-1 text-sm text-muted-foreground">Nice work — this session is done.</p>
               </div>
             ) : (
               <div className="mt-6">
-                {selectedWorkout.status ===
-                "In Progress" ? (
-                  <button
-                    type="button"
-                    disabled={actionLoading}
-                    onClick={handleCompleteWorkout}
-                    className="w-full rounded-xl bg-emerald-600 py-3 font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {actionLoading
-                      ? "Saving..."
-                      : "Complete Workout"}
-                  </button>
+                {selectedWorkout.status === "In Progress" ? (
+                  <Button variant="primary" size="md" className="w-full" onClick={handleCompleteWorkout} disabled={actionLoading}>
+                    {actionLoading ? "Saving..." : "Complete workout"}
+                  </Button>
                 ) : (
-                  <button
-                    type="button"
-                    disabled={actionLoading}
-                    onClick={handleStartWorkout}
-                    className="w-full rounded-xl bg-primary py-3 font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {actionLoading
-                      ? "Starting..."
-                      : "Begin Workout"}
-                  </button>
+                  <Button variant="primary" size="md" className="w-full" onClick={handleStartWorkout} disabled={actionLoading}>
+                    {actionLoading ? "Starting..." : "Begin workout"}
+                  </Button>
                 )}
               </div>
             )}
