@@ -1,13 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-} from "recharts";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { Dumbbell, Flame } from "lucide-react";
 
 import DashboardCard from "@/components/ui/DashboardCard";
@@ -16,6 +8,8 @@ import { auth } from "@/services/firebase/firebase";
 import { getTrainingSessions } from "@/services/firebase/training";
 import type { TrainingSession } from "@/services/firebase/training";
 import type { AnalyticsRange } from "../AnalyticsPage";
+
+const GREEN = "#22C55E";
 
 interface TrainingLoadChartProps {
   range: AnalyticsRange;
@@ -36,13 +30,12 @@ function CustomChartTooltip({ active, payload, label }: CustomTooltipProps) {
   if (!active || !payload || !payload.length) return null;
 
   return (
-    <div className="rounded-xl border border-border/80 bg-card/95 px-3.5 py-2.5 shadow-xl backdrop-blur-md">
-      <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
+    <div className="border border-border bg-card px-3.5 py-2.5 shadow-lg">
+      <p className="text-xs text-muted-foreground">{label}</p>
       <div className="mt-1 flex items-center gap-2">
-        <span className="h-2 w-2 rounded-full bg-orange-500" />
+        <span className="h-2 w-2 bg-[#22C55E]" />
         <p className="text-sm font-bold text-foreground">
-          {payload[0].value}%{" "}
-          <span className="text-xs font-normal text-muted-foreground">Load</span>
+          {payload[0].value}% <span className="text-xs font-normal text-muted-foreground">load</span>
         </p>
       </div>
     </div>
@@ -82,9 +75,7 @@ export default function TrainingLoadChart({ range }: TrainingLoadChartProps) {
           startDate.setMonth(0);
           startDate.setDate(1);
           numberOfDays =
-            Math.floor(
-              (today.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)
-            ) + 1;
+            Math.floor((today.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
         }
 
         const trainingLoadData: TrainingLoadData[] = [];
@@ -116,6 +107,12 @@ export default function TrainingLoadChart({ range }: TrainingLoadChartProps) {
             weeklyData[weekKey] = (weeklyData[weekKey] || 0) + Number(match[0]);
           });
 
+          // NOTE: this uses 300 minutes/week = 100%. The day-by-day branch
+          // below uses 60 minutes/day = 100% (≈420 min/week if hit every
+          // day) — a different baseline. See the flag raised alongside this
+          // restyle: these should be reconciled with AnalyticsStatsGrid's
+          // own 300/1200/5000-minute targets so "training load" means the
+          // same thing everywhere it's shown.
           Object.entries(weeklyData)
             .sort(([a], [b]) => a.localeCompare(b))
             .forEach(([week, minutes]) => {
@@ -149,16 +146,15 @@ export default function TrainingLoadChart({ range }: TrainingLoadChartProps) {
               return total + Number(match[0]);
             }, 0);
 
+            // See NOTE above: 60 min/day = 100% here, a different baseline
+            // than the season branch and the stats grid.
             const load = Math.min(Math.round((totalMinutes / 60) * 100), 100);
 
             trainingLoadData.push({
               day:
                 range === "7D"
                   ? date.toLocaleDateString("en-US", { weekday: "short" })
-                  : date.toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                    }),
+                  : date.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
               load,
             });
           }
@@ -176,87 +172,48 @@ export default function TrainingLoadChart({ range }: TrainingLoadChartProps) {
     loadTrainingData();
   }, [range]);
 
-  const rangeLabel =
-    range === "7D"
-      ? "Last 7 days"
-      : range === "30D"
-      ? "Last 30 days"
-      : "Current season";
+  const rangeLabel = range === "7D" ? "last 7 days" : range === "30D" ? "last 30 days" : "this season";
 
-  const peakLoad =
-    data.length > 0 ? Math.max(...data.map((item) => item.load)) : 0;
+  const peakLoad = data.length > 0 ? Math.max(...data.map((item) => item.load)) : 0;
 
   return (
-    <DashboardCard accent="orange" hover={false}>
-      {/* Header & Metrics */}
+    <DashboardCard accent="emerald" hover={false}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <SectionHeading
-          title="Training Load"
-          subtitle={`${rangeLabel} workload intensity distribution`}
-        />
+        <SectionHeading title="Training load" subtitle={`How hard you trained, ${rangeLabel}`} />
 
         {!loading && data.length > 0 && (
-          <div className="mb-4 inline-flex items-center gap-1.5 self-start rounded-full border border-orange-500/20 bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-600 dark:text-orange-400 sm:mb-0 sm:self-auto">
-            <Flame size={13} />
+          <div className="mb-4 inline-flex items-center gap-1.5 self-start border border-[#22C55E]/30 bg-[#22C55E]/10 px-3 py-1 text-sm font-bold text-[#22C55E] sm:mb-0 sm:self-auto">
+            <Flame size={14} />
             <span>
-              Peak Output:{" "}
-              <strong className="text-foreground">{peakLoad}%</strong>
+              Peak day <strong className="text-foreground">{peakLoad}%</strong>
             </span>
           </div>
         )}
       </div>
 
-      {/* Chart Canvas */}
       <div className="mt-4 h-80 w-full">
         {loading ? (
           <div className="flex h-full items-center justify-center">
-            <p className="text-xs text-muted-foreground animate-pulse">
-              Calculating training volume...
-            </p>
+            <p className="animate-pulse text-sm text-muted-foreground">Loading...</p>
           </div>
         ) : data.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/20 p-6 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-border/80 bg-card text-muted-foreground shadow-xs">
-              <Dumbbell size={20} />
-            </div>
-            <p className="mt-3 text-sm font-semibold text-foreground">
-              No training workload recorded
-            </p>
-            <p className="mt-1 max-w-xs text-xs text-muted-foreground">
-              Complete scheduled sessions to chart your exertion and volume over this period.
+          <div className="flex h-full flex-col items-center justify-center border border-dashed border-border p-6 text-center">
+            <Dumbbell size={22} className="text-muted-foreground" />
+            <p className="mt-3 text-base font-bold text-foreground">No training logged yet</p>
+            <p className="mt-1 max-w-xs text-sm text-muted-foreground">
+              Complete a session and it will show up here.
             </p>
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={data}
-              margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-            >
-              <defs>
-                <linearGradient
-                  id="training-load-gradient"
-                  x1="0"
-                  y1="0"
-                  x2="0"
-                  y2="1"
-                >
-                  <stop offset="0%" stopColor="oklch(0.70 0.21 45)" stopOpacity={1} />
-                  <stop offset="100%" stopColor="oklch(0.60 0.22 35)" stopOpacity={0.8} />
-                </linearGradient>
-              </defs>
-
-              <CartesianGrid
-                stroke="currentColor"
-                strokeOpacity={0.08}
-                strokeDasharray="4 4"
-                vertical={false}
-              />
+            <BarChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+              <CartesianGrid stroke="currentColor" strokeOpacity={0.08} strokeDasharray="4 4" vertical={false} />
 
               <XAxis
                 dataKey="day"
                 stroke="currentColor"
-                opacity={0.5}
-                tick={{ fontSize: 11 }}
+                opacity={0.6}
+                tick={{ fontSize: 12 }}
                 axisLine={false}
                 tickLine={false}
                 dy={6}
@@ -265,26 +222,20 @@ export default function TrainingLoadChart({ range }: TrainingLoadChartProps) {
               <YAxis
                 domain={[0, 100]}
                 stroke="currentColor"
-                opacity={0.5}
-                tick={{ fontSize: 11 }}
+                opacity={0.6}
+                tick={{ fontSize: 12 }}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(val) => `${val}%`}
                 ticks={[0, 25, 50, 75, 100]}
               />
 
-              <Tooltip
-                content={<CustomChartTooltip />}
-                cursor={{
-                  fill: "currentColor",
-                  opacity: 0.05,
-                }}
-              />
+              <Tooltip content={<CustomChartTooltip />} cursor={{ fill: "currentColor", opacity: 0.06 }} />
 
               <Bar
                 dataKey="load"
-                fill="url(#training-load-gradient)"
-                radius={[6, 6, 0, 0]}
+                fill={GREEN}
+                radius={[0, 0, 0, 0]}
                 maxBarSize={range === "7D" ? 38 : range === "30D" ? 18 : 12}
               />
             </BarChart>

@@ -1,15 +1,9 @@
 import { useState } from "react";
-import {
-  Sparkles,
-  Loader2,
-  TrendingUp,
-  Target,
-  Dumbbell,
-  HeartPulse,
-} from "lucide-react";
+import { Sparkles, Loader2, TrendingUp, Target, Dumbbell, HeartPulse } from "lucide-react";
 
 import DashboardCard from "@/components/ui/DashboardCard";
 import SectionHeading from "@/components/ui/SectionHeading";
+import Button from "@/components/ui/Button";
 
 import { auth } from "@/services/firebase/firebase";
 import { getLatestPerformanceTest } from "@/services/firebase/performance";
@@ -34,466 +28,227 @@ function parseAIResponse(text: string): AISections {
     goal: "",
   };
 
-  const overallMatch = text.match(
-    /OVERALL ASSESSMENT\s*([\s\S]*?)(?=STRONGEST AREAS|$)/i
-  );
+  const overallMatch = text.match(/OVERALL ASSESSMENT\s*([\s\S]*?)(?=STRONGEST AREAS|$)/i);
+  const strengthsMatch = text.match(/STRONGEST AREAS\s*([\s\S]*?)(?=AREAS TO IMPROVE|$)/i);
+  const improvementsMatch = text.match(/AREAS TO IMPROVE\s*([\s\S]*?)(?=TRAINING RECOMMENDATIONS|$)/i);
+  const trainingMatch = text.match(/TRAINING RECOMMENDATIONS\s*([\s\S]*?)(?=RECOVERY RECOMMENDATIONS|$)/i);
+  const recoveryMatch = text.match(/RECOVERY RECOMMENDATIONS\s*([\s\S]*?)(?=SHORT-TERM GOAL|$)/i);
+  const goalMatch = text.match(/SHORT-TERM GOAL\s*([\s\S]*)/i);
 
-  const strengthsMatch = text.match(
-    /STRONGEST AREAS\s*([\s\S]*?)(?=AREAS TO IMPROVE|$)/i
-  );
-
-  const improvementsMatch = text.match(
-    /AREAS TO IMPROVE\s*([\s\S]*?)(?=TRAINING RECOMMENDATIONS|$)/i
-  );
-
-  const trainingMatch = text.match(
-    /TRAINING RECOMMENDATIONS\s*([\s\S]*?)(?=RECOVERY RECOMMENDATIONS|$)/i
-  );
-
-  const recoveryMatch = text.match(
-    /RECOVERY RECOMMENDATIONS\s*([\s\S]*?)(?=SHORT-TERM GOAL|$)/i
-  );
-
-  const goalMatch = text.match(
-    /SHORT-TERM GOAL\s*([\s\S]*)/i
-  );
-
-  sections.overall =
-    overallMatch?.[1]?.trim() || "";
+  sections.overall = overallMatch?.[1]?.trim() || "";
 
   sections.strengths =
     strengthsMatch?.[1]
       ?.split("\n")
-      .map((item) =>
-        item
-          .replace(/^[-•*]\s*/, "")
-          .trim()
-      )
+      .map((item) => item.replace(/^[-•*]\s*/, "").trim())
       .filter(Boolean) || [];
 
   sections.improvements =
     improvementsMatch?.[1]
       ?.split("\n")
-      .map((item) =>
-        item
-          .replace(/^[-•*]\s*/, "")
-          .trim()
-      )
+      .map((item) => item.replace(/^[-•*]\s*/, "").trim())
       .filter(Boolean) || [];
 
   sections.training =
     trainingMatch?.[1]
       ?.split("\n")
-      .map((item) =>
-        item
-          .replace(/^\d+\.\s*/, "")
-          .trim()
-      )
+      .map((item) => item.replace(/^\d+\.\s*/, "").trim())
       .filter(Boolean) || [];
 
   sections.recovery =
     recoveryMatch?.[1]
       ?.split("\n")
-      .map((item) =>
-        item
-          .replace(/^[-•*]\s*/, "")
-          .trim()
-      )
+      .map((item) => item.replace(/^[-•*]\s*/, "").trim())
       .filter(Boolean) || [];
 
-  sections.goal =
-    goalMatch?.[1]?.trim() || "";
+  sections.goal = goalMatch?.[1]?.trim() || "";
 
   return sections;
 }
 
 export default function AIPerformanceCard() {
-  const [analysis, setAnalysis] =
-    useState<AISections | null>(null);
+  const [analysis, setAnalysis] = useState<AISections | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const [loading, setLoading] =
-    useState(false);
+  const handleGenerateAnalysis = async () => {
+    const user = auth.currentUser;
 
-  const [error, setError] =
-    useState<string | null>(null);
+    if (!user) {
+      setError("Please log in to generate an analysis.");
+      return;
+    }
 
-  const handleGenerateAnalysis =
-    async () => {
-      const user = auth.currentUser;
+    setLoading(true);
+    setError(null);
 
-      if (!user) {
-        setError(
-          "Please log in to generate an AI analysis."
-        );
+    try {
+      const performance = await getLatestPerformanceTest(user.uid);
+
+      if (!performance) {
+        setError("No performance test found. Complete a performance test first.");
         return;
       }
 
-      setLoading(true);
-      setError(null);
+      const result = await generatePerformanceAnalysis({
+        sprintSpeed: performance.sprintSpeed,
+        strength: performance.strength,
+        stamina: performance.stamina,
+        agility: performance.agility,
+        accuracy: performance.accuracy,
+        endurance: performance.endurance,
+      });
 
-      try {
-        const performance =
-          await getLatestPerformanceTest(
-            user.uid
-          );
-
-        if (!performance) {
-          setError(
-            "No performance test found. Complete a performance test first."
-          );
-          return;
-        }
-
-        const result =
-          await generatePerformanceAnalysis({
-            sprintSpeed:
-              performance.sprintSpeed,
-            strength:
-              performance.strength,
-            stamina:
-              performance.stamina,
-            agility:
-              performance.agility,
-            accuracy:
-              performance.accuracy,
-            endurance:
-              performance.endurance,
-          });
-
-        const parsed =
-          parseAIResponse(result);
-
-        setAnalysis(parsed);
-      } catch (err) {
-        console.error(
-          "AI analysis failed:",
-          err
-        );
-
-        setError(
-          "Unable to generate AI analysis. Please try again."
-        );
-      } finally {
-        setLoading(false);
-      }
-    };
+      setAnalysis(parseAIResponse(result));
+    } catch (err) {
+      console.error("AI analysis failed:", err);
+      setError("Unable to generate an analysis. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
-    <DashboardCard accent="blue">
-      <SectionHeading
-        title="AI Performance Coach"
-        subtitle="Personalized insights from your latest performance test"
-      />
+    <DashboardCard accent="emerald">
+      <SectionHeading title="AI performance coach" subtitle="Get tips based on your latest test" />
 
       <div className="mt-6">
-
-        {/* Initial State */}
-
         {!analysis && !loading && (
-          <div className="rounded-2xl border border-border bg-muted/40 p-6">
+          <div className="border border-border bg-muted/20 p-6">
             <div className="flex items-start gap-4">
-
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#22C55E]/30 bg-[#22C55E]/10 text-[#22C55E]">
                 <Sparkles size={22} />
               </div>
 
               <div className="flex-1">
-
-                <h3 className="font-semibold text-foreground">
-                  Get AI-powered performance insights
-                </h3>
-
+                <h3 className="text-base font-bold text-foreground">Get insights from your latest test</h3>
                 <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                  AthletiCore AI will analyze your
-                  latest performance metrics and provide
-                  personalized training and recovery
-                  recommendations.
+                  We'll look at your latest test and suggest what to work on next.
                 </p>
 
-                <button
-                  type="button"
-                  onClick={
-                    handleGenerateAnalysis
-                  }
-                  className="mt-5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
-                >
-                  Generate Analysis
-                </button>
-
+                <div className="mt-5">
+                  <Button variant="primary" size="sm" onClick={handleGenerateAnalysis}>
+                    Generate analysis
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
         )}
 
-        {/* Loading */}
-
         {loading && (
-          <div className="flex min-h-48 items-center justify-center rounded-2xl border border-border bg-muted/40">
-
+          <div className="flex min-h-48 items-center justify-center border border-border bg-muted/20">
             <div className="flex items-center gap-3 text-muted-foreground">
-
-              <Loader2
-                size={20}
-                className="animate-spin"
-              />
-
-              <span>
-                Analyzing your performance...
-              </span>
-
+              <Loader2 size={20} className="animate-spin" />
+              <span>Analyzing...</span>
             </div>
-
           </div>
         )}
 
-        {/* Error */}
-
         {error && (
-          <div className="mt-4 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-600 dark:text-red-400">
+          <div className="mt-4 border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-700 dark:text-rose-400">
             {error}
           </div>
         )}
 
-        {/* AI Result */}
-
         {analysis && !loading && (
-          <div className="space-y-6">
-
-            {/* Header */}
-
+          <div className="space-y-5">
             <div className="flex items-center gap-3">
-
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <Sparkles size={20} />
+              <div className="flex h-10 w-10 items-center justify-center border border-[#22C55E]/30 bg-[#22C55E]/10 text-[#22C55E]">
+                <Sparkles size={18} />
               </div>
-
               <div>
-                <h3 className="font-semibold text-foreground">
-                  Your AI Performance Analysis
-                </h3>
-
-                <p className="text-xs text-muted-foreground">
-                  Generated from your latest performance test
-                </p>
+                <h3 className="text-base font-bold text-foreground">Your AI analysis</h3>
+                <p className="text-sm text-muted-foreground">Based on your latest test</p>
               </div>
-
             </div>
-
-            {/* Overall Assessment */}
 
             {analysis.overall && (
-              <div className="rounded-2xl border border-border bg-muted/40 p-6">
-
-                <div className="mb-3 flex items-center gap-3">
-
-                  <TrendingUp
-                    size={20}
-                    className="text-primary"
-                  />
-
-                  <h4 className="font-semibold text-foreground">
-                    Overall Assessment
-                  </h4>
-
+              <div className="border border-border bg-muted/20 p-5">
+                <div className="mb-3 flex items-center gap-2.5">
+                  <TrendingUp size={18} className="text-[#22C55E]" />
+                  <h4 className="text-sm font-bold text-foreground">Overall assessment</h4>
                 </div>
-
-                <p className="text-sm leading-7 text-foreground/90">
-                  {analysis.overall}
-                </p>
-
+                <p className="text-sm leading-7 text-foreground/90">{analysis.overall}</p>
               </div>
             )}
 
-            {/* Strengths + Improvements */}
-
-            <div className="grid gap-6 xl:grid-cols-2">
-
-              {/* Strengths */}
-
-              <div className="rounded-2xl border border-border bg-muted/40 p-6">
-
-                <div className="mb-4 flex items-center gap-3">
-
-                  <TrendingUp
-                    size={20}
-                    className="text-emerald-600 dark:text-emerald-400"
-                  />
-
-                  <h4 className="font-semibold text-foreground">
-                    Strongest Areas
-                  </h4>
-
+            <div className="grid gap-4 xl:grid-cols-2">
+              <div className="border border-border bg-muted/20 p-5">
+                <div className="mb-3 flex items-center gap-2.5">
+                  <TrendingUp size={18} className="text-[#22C55E]" />
+                  <h4 className="text-sm font-bold text-foreground">Strongest areas</h4>
                 </div>
-
-                <div className="space-y-3">
-
-                  {analysis.strengths.map(
-                    (item, index) => (
-                      <div
-                        key={index}
-                        className="rounded-xl bg-card p-4 text-sm leading-6 text-foreground/90"
-                      >
-                        {item}
-                      </div>
-                    )
-                  )}
-
-                </div>
-
-              </div>
-
-              {/* Improvements */}
-
-              <div className="rounded-2xl border border-border bg-muted/40 p-6">
-
-                <div className="mb-4 flex items-center gap-3">
-
-                  <Target
-                    size={20}
-                    className="text-orange-600 dark:text-orange-400"
-                  />
-
-                  <h4 className="font-semibold text-foreground">
-                    Areas to Improve
-                  </h4>
-
-                </div>
-
-                <div className="space-y-3">
-
-                  {analysis.improvements.map(
-                    (item, index) => (
-                      <div
-                        key={index}
-                        className="rounded-xl bg-card p-4 text-sm leading-6 text-foreground/90"
-                      >
-                        {item}
-                      </div>
-                    )
-                  )}
-
-                </div>
-
-              </div>
-
-            </div>
-
-            {/* Training Recommendations */}
-
-            <div className="rounded-2xl border border-border bg-muted/40 p-6">
-
-              <div className="mb-4 flex items-center gap-3">
-
-                <Dumbbell
-                  size={20}
-                  className="text-primary"
-                />
-
-                <h4 className="font-semibold text-foreground">
-                  Training Recommendations
-                </h4>
-
-              </div>
-
-              <div className="space-y-3">
-
-                {analysis.training.map(
-                  (item, index) => (
-                    <div
-                      key={index}
-                      className="flex gap-4 rounded-xl bg-card p-4"
-                    >
-
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-sm font-semibold text-primary">
-                        {index + 1}
-                      </div>
-
-                      <p className="text-sm leading-6 text-foreground/90">
-                        {item}
-                      </p>
-
-                    </div>
-                  )
-                )}
-
-              </div>
-
-            </div>
-
-            {/* Recovery Recommendations */}
-
-            <div className="rounded-2xl border border-border bg-muted/40 p-6">
-
-              <div className="mb-4 flex items-center gap-3">
-
-                <HeartPulse
-                  size={20}
-                  className="text-rose-500"
-                />
-
-                <h4 className="font-semibold text-foreground">
-                  Recovery Recommendations
-                </h4>
-
-              </div>
-
-              <div className="space-y-3">
-
-                {analysis.recovery.map(
-                  (item, index) => (
-                    <div
-                      key={index}
-                      className="rounded-xl bg-card p-4 text-sm leading-6 text-foreground/90"
-                    >
+                <div className="space-y-2.5">
+                  {analysis.strengths.map((item, index) => (
+                    <div key={index} className="border border-border/60 bg-card p-3.5 text-sm leading-6 text-foreground/90">
                       {item}
                     </div>
-                  )
-                )}
-
+                  ))}
+                </div>
               </div>
 
+              <div className="border border-border bg-muted/20 p-5">
+                <div className="mb-3 flex items-center gap-2.5">
+                  <Target size={18} className="text-amber-600 dark:text-amber-400" />
+                  <h4 className="text-sm font-bold text-foreground">Areas to improve</h4>
+                </div>
+                <div className="space-y-2.5">
+                  {analysis.improvements.map((item, index) => (
+                    <div key={index} className="border border-border/60 bg-card p-3.5 text-sm leading-6 text-foreground/90">
+                      {item}
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            {/* Short-Term Goal */}
+            <div className="border border-border bg-muted/20 p-5">
+              <div className="mb-3 flex items-center gap-2.5">
+                <Dumbbell size={18} className="text-[#22C55E]" />
+                <h4 className="text-sm font-bold text-foreground">Training suggestions</h4>
+              </div>
+              <div className="space-y-2.5">
+                {analysis.training.map((item, index) => (
+                  <div key={index} className="flex gap-3.5 border border-border/60 bg-card p-3.5">
+                    <div className="flex h-6 w-6 shrink-0 items-center justify-center border border-[#22C55E]/30 bg-[#22C55E]/10 text-xs font-bold text-[#22C55E]">
+                      {index + 1}
+                    </div>
+                    <p className="text-sm leading-6 text-foreground/90">{item}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="border border-border bg-muted/20 p-5">
+              <div className="mb-3 flex items-center gap-2.5">
+                <HeartPulse size={18} className="text-foreground/70" />
+                <h4 className="text-sm font-bold text-foreground">Recovery suggestions</h4>
+              </div>
+              <div className="space-y-2.5">
+                {analysis.recovery.map((item, index) => (
+                  <div key={index} className="border border-border/60 bg-card p-3.5 text-sm leading-6 text-foreground/90">
+                    {item}
+                  </div>
+                ))}
+              </div>
+            </div>
 
             {analysis.goal && (
-              <div className="rounded-2xl border border-primary/20 bg-primary/5 p-6">
-
-                <div className="mb-3 flex items-center gap-3">
-
-                  <Target
-                    size={20}
-                    className="text-primary"
-                  />
-
-                  <h4 className="font-semibold text-foreground">
-                    Short-Term Goal
-                  </h4>
-
+              <div className="border border-[#22C55E]/30 bg-[#22C55E]/5 p-5">
+                <div className="mb-3 flex items-center gap-2.5">
+                  <Target size={18} className="text-[#22C55E]" />
+                  <h4 className="text-sm font-bold text-foreground">Short-term goal</h4>
                 </div>
-
-                <p className="text-sm leading-7 text-foreground/90">
-                  {analysis.goal}
-                </p>
-
+                <p className="text-sm leading-7 text-foreground/90">{analysis.goal}</p>
               </div>
             )}
 
-            {/* Regenerate */}
-
-            <button
-              type="button"
-              onClick={
-                handleGenerateAnalysis
-              }
-              className="rounded-xl border border-border px-4 py-2 text-sm font-medium text-foreground transition hover:bg-accent"
-            >
-              Regenerate Analysis
-            </button>
-
+            <Button variant="outline" size="sm" onClick={handleGenerateAnalysis}>
+              Regenerate
+            </Button>
           </div>
         )}
-
       </div>
     </DashboardCard>
   );

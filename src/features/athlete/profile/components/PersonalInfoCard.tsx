@@ -12,7 +12,6 @@ interface PersonalInfo {
   height?: number;
   weight?: number;
   position?: string;
-  team?: string;
   teamName?: string;
   dominantFoot?: string;
 }
@@ -48,7 +47,12 @@ export default function PersonalInfoCard({
     };
   }, [profileVersion]);
 
-  const squadName = profile?.teamName || profile?.team || null;
+  // Only teamName is trusted here: it can only ever be set by the verified
+  // "join a team by code" flow (see EditProfileModal / JoinTeamModal). The
+  // old `team` free-text field is no longer written to by any form, but a
+  // profile saved before that fix could still have a stale value in it —
+  // reading it here would show an unverified name with a "verified" badge.
+  const squadName = profile?.teamName || null;
 
   const personalInfo = [
     { label: "Age", value: profile?.age ? `${profile.age} years` : "Not set" },

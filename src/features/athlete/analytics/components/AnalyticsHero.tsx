@@ -6,74 +6,57 @@ interface AnalyticsHeroProps {
   onRangeChange: (range: AnalyticsRange) => void;
 }
 
+const RANGES: { id: AnalyticsRange; label: string }[] = [
+  { id: "7D", label: "7 days" },
+  { id: "30D", label: "30 days" },
+  { id: "SEASON", label: "Full season" },
+];
+
 export default function AnalyticsHero({
   range,
   onRangeChange,
 }: AnalyticsHeroProps) {
-  const ranges: {
-    id: AnalyticsRange;
-    label: string;
-  }[] = [
-    {
-      id: "7D",
-      label: "Last 7 Days",
-    },
-    {
-      id: "30D",
-      label: "Last 30 Days",
-    },
-    {
-      id: "SEASON",
-      label: "Full Season",
-    },
-  ];
-
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-border/80 bg-card p-6 shadow-sm shadow-slate-900/[0.04] transition-colors dark:shadow-black/20 sm:p-8">
-      {/* Ambient background light glows */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-primary/10 blur-3xl dark:bg-primary/15"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-20 right-1/4 h-48 w-48 rounded-full bg-indigo-500/5 blur-2xl dark:bg-indigo-500/10"
-      />
-
-      <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-        {/* Text & Header Block */}
+    <section className="relative overflow-hidden border border-border border-l-4 border-l-[#22C55E] bg-card p-6 sm:p-8">
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+        {/* Title block */}
         <div className="max-w-xl space-y-3">
-          {/* Badge Pill */}
-          <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-            <BarChart3 size={13} className="shrink-0" />
-            <span>Telemetry & Insights</span>
+          <div className="inline-flex items-center gap-2 border border-[#22C55E]/30 bg-[#22C55E]/10 px-2.5 py-1 text-xs font-bold text-[#22C55E]">
+            <BarChart3 size={13} />
+            <span>Your progress</span>
           </div>
 
-          {/* Title */}
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl lg:text-4xl">
-            Performance Analytics
+          <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl lg:text-4xl">
+            Analytics
           </h1>
 
-          {/* Subtitle */}
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Analyze output trends, track biometric load, and benchmark your progress against previous training blocks.
+            See how your training, recovery and goals have changed over time.
           </p>
         </div>
 
-        {/* Modern Segmented Range Switcher */}
-        <div className="flex items-center rounded-xl border border-border/80 bg-muted/50 p-1 backdrop-blur-xs">
-          {ranges.map((item) => {
+        {/* Range switcher */}
+        <div
+          role="tablist"
+          aria-label="Time range"
+          className="flex w-fit border border-border"
+        >
+          {RANGES.map((item, index) => {
             const isActive = range === item.id;
 
             return (
               <button
                 key={item.id}
                 type="button"
+                role="tab"
+                aria-selected={isActive}
                 onClick={() => onRangeChange(item.id)}
-                className={`rounded-lg px-4 py-2 text-xs font-medium transition-all sm:text-sm ${
+                className={`px-4 py-2.5 text-sm font-bold transition-colors ${
+                  index > 0 ? "border-l border-border" : ""
+                } ${
                   isActive
-                    ? "bg-card text-foreground shadow-xs shadow-slate-950/5 dark:shadow-black/20"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-[#22C55E] text-black"
+                    : "text-muted-foreground hover:bg-muted/40 hover:text-foreground"
                 }`}
               >
                 {item.label}
