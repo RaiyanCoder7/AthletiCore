@@ -46,19 +46,27 @@ export default function TrainingPage() {
         <WeeklyTrainingSchedule />
       </section>
 
-      {/* Workouts */}
+      {/* Workouts — now tells the parent when a workout starts/completes
+          here too, not just when it happens via the hero's modal, so both
+          surfaces stay in sync with each other. */}
       <section key={`workouts-${trainingVersion}`}>
-        <WorkoutSessionCards />
+        <WorkoutSessionCards onWorkoutUpdated={refreshTrainingData} />
       </section>
 
-      {/* Performance */}
-      <section className="grid gap-6 xl:grid-cols-2">
+      {/* Performance — previously not keyed to trainingVersion at all, so
+          completing a workout anywhere on this page left these two stale
+          until a full page reload. Now they remount and refetch along with
+          everything else. */}
+      <section
+        className="grid gap-6 xl:grid-cols-2"
+        key={`performance-${trainingVersion}`}
+      >
         <TrainingProgressChart />
         <TrainingIntensityCard />
       </section>
 
-      {/* Goals */}
-      <section>
+      {/* Goals — same fix as above. */}
+      <section key={`goals-${trainingVersion}`}>
         <TrainingGoalsCard />
       </section>
 

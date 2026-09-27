@@ -10,7 +10,11 @@ import { getTrainingSessions, updateTrainingSessionStatus } from "@/services/fir
 
 import type { TrainingSession } from "@/services/firebase/training";
 
-export default function WorkoutSessionCards() {
+interface WorkoutSessionCardsProps {
+  onWorkoutUpdated?: () => void;
+}
+
+export default function WorkoutSessionCards({ onWorkoutUpdated }: WorkoutSessionCardsProps) {
   const [workouts, setWorkouts] = useState<TrainingSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedWorkout, setSelectedWorkout] = useState<TrainingSession | null>(null);
@@ -36,7 +40,7 @@ export default function WorkoutSessionCards() {
   };
 
   useEffect(() => {
-    void Promise.resolve().then(loadWorkouts);
+    loadWorkouts();
   }, []);
 
   const handleStartWorkout = async () => {
@@ -49,6 +53,7 @@ export default function WorkoutSessionCards() {
       await updateTrainingSessionStatus(user.uid, selectedWorkout.id, "In Progress");
       await loadWorkouts();
       setSelectedWorkout((current) => (current ? { ...current, status: "In Progress" } : null));
+      onWorkoutUpdated?.();
     } catch (error) {
       console.error("Failed to start workout:", error);
       alert("Failed to start workout. Please try again.");
@@ -67,6 +72,7 @@ export default function WorkoutSessionCards() {
       await updateTrainingSessionStatus(user.uid, selectedWorkout.id, "Completed");
       await loadWorkouts();
       setSelectedWorkout((current) => (current ? { ...current, status: "Completed" } : null));
+      onWorkoutUpdated?.();
     } catch (error) {
       console.error("Failed to complete workout:", error);
       alert("Failed to complete workout. Please try again.");
