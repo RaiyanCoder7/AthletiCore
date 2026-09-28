@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { AlertCircle } from "lucide-react";
 
 import GoalsHero from "./components/GoalsHero";
 import GoalStatsGrid from "./components/GoalStatsGrid";
@@ -12,7 +13,12 @@ import type { Goal } from "@/services/firebase/goals";
 
 export default function GoalsPage() {
   const [goals, setGoals] = useState<Goal[]>([]);
+  // Starts true so the first load shows the loading state. It is never set
+  // back to true on a refresh, so creating or updating a goal no longer
+  // flashes every section back to "Loading..." — the existing goals stay on
+  // screen until the new data arrives.
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const loadGoals = useCallback(async () => {
     const user = auth.currentUser;
@@ -24,46 +30,43 @@ export default function GoalsPage() {
     }
 
     try {
-      setLoading(true);
-
+      setLoadError(false);
       const data = await getGoals(user.uid);
-
       setGoals(data);
     } catch (error) {
       console.error("Failed to load goals:", error);
+      // Without this, a failed load looks exactly like "you have no goals".
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadGoals();
+    void Promise.resolve().then(loadGoals);
   }, [loadGoals]);
 
   return (
     <div className="space-y-8">
       <GoalsHero goals={goals} />
 
-      <GoalStatsGrid
-        goals={goals}
-        loading={loading}
-      />
+      {loadError && (
+        <div className="flex items-start gap-3 border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-400">
+          <AlertCircle className="mt-0.5 shrink-0" size={16} />
+          <span>
+            We couldn&apos;t load your goals. Check your connection and refresh the page.
+          </span>
+        </div>
+      )}
 
-      <ActiveGoals
-        goals={goals}
-        loading={loading}
-        onUpdated={loadGoals}
-      />
+      <GoalStatsGrid goals={goals} loading={loading} />
 
-      <CompletedGoals
-        goals={goals}
-        loading={loading}
-      />
+      <ActiveGoals goals={goals} loading={loading} onUpdated={loadGoals} />
+
+      <CompletedGoals goals={goals} loading={loading} />
 
       <div id="create-goal">
-        <CreateGoalCard
-          onCreated={loadGoals}
-        />
+        <CreateGoalCard onCreated={loadGoals} />
       </div>
     </div>
   );

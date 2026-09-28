@@ -235,14 +235,27 @@ export function subscribeToAthleteGoals(
     (snap) => {
       const goals: AthleteGoalDoc[] = snap.docs.map((docSnap) => {
         const d = docSnap.data();
+        const progress = Number(d.progress ?? 0);
+
+        // The athlete's Goals page (services/firebase/goals.ts) stores goals
+        // as name/type/deadline/description with status "Active" or
+        // "Completed". Read those, and still accept the older coach-side
+        // field names, so both kinds of goal display correctly here.
+        const status: AthleteGoalDoc["status"] =
+          d.status === "Completed" || progress >= 100
+            ? "Completed"
+            : d.status === "Pending Review"
+            ? "Pending Review"
+            : "In Progress";
+
         return {
           id: docSnap.id,
-          title: d.title || "Untitled Goal",
-          category: d.category,
-          targetDate: d.targetDate,
-          progress: Number(d.progress ?? 0),
-          status: d.status || (Number(d.progress) >= 100 ? "Completed" : "In Progress"),
-          notes: d.notes,
+          title: d.name || d.title || "Untitled goal",
+          category: d.type || d.category,
+          targetDate: d.deadline || d.targetDate,
+          progress,
+          status,
+          notes: d.description || d.notes,
         };
       });
       callback(goals);
@@ -593,13 +606,25 @@ export async function addAthleteGoal(
   }
 ) {
   const colRef = collection(db, "users", athleteId, "goals");
+  const progress = Math.min(Number(goal.progress ?? 0), 100);
+  const isComplete = progress >= 100;
+
+  // Written in the same shape as goals created on the athlete's own Goals
+  // page (services/firebase/goals.ts). Before, this used different field
+  // names and the status "In Progress", so a goal set by a coach never
+  // appeared on the athlete's page (which only lists status "Active").
+  // Coach goals are percentage-based, so current/target are expressed as
+  // percentages.
   const docRef = await addDoc(colRef, {
-    title: goal.title.trim(),
-    category: goal.category || "Tactical",
-    targetDate: goal.targetDate || "",
-    progress: Number(goal.progress ?? 0),
-    status: Number(goal.progress ?? 0) >= 100 ? "Completed" : "In Progress",
-    notes: goal.notes?.trim() || "",
+    name: goal.title.trim(),
+    type: goal.category || "Training",
+    target: "100%",
+    current: `${progress}%`,
+    progress,
+    deadline: goal.targetDate || "",
+    description: goal.notes?.trim() || "",
+    status: isComplete ? "Completed" : "Active",
+    ...(isComplete ? { completedAt: serverTimestamp() } : {}),
     createdAt: serverTimestamp(),
   });
   return docRef.id;
@@ -611,9 +636,16 @@ export async function updateAthleteGoalProgress(
   progress: number
 ) {
   const goalRef = doc(db, "users", athleteId, "goals", goalId);
+  const isComplete = progress >= 100;
+
+  // Uses "Active"/"Completed" (not "In Progress"), matching the athlete's
+  // Goals page. Before, a coach updating progress on an athlete's goal
+  // flipped it to "In Progress", which made it disappear from the athlete's
+  // Active goals list.
   await updateDoc(goalRef, {
-    progress,
-    status: progress >= 100 ? "Completed" : "In Progress",
+    progress: Math.min(progress, 100),
+    status: isComplete ? "Completed" : "Active",
+    ...(isComplete ? { completedAt: serverTimestamp() } : {}),
     updatedAt: serverTimestamp(),
   });
 }

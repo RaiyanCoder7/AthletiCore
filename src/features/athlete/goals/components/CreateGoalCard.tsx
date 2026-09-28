@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   AlertCircle,
   CalendarDays,
+  CheckCircle2,
   ChevronDown,
   Flag,
   Loader2,
@@ -11,6 +12,7 @@ import {
 
 import DashboardCard from "@/components/ui/DashboardCard";
 import SectionHeading from "@/components/ui/SectionHeading";
+import Button from "@/components/ui/Button";
 
 import { auth } from "@/services/firebase/firebase";
 import { addGoal } from "@/services/firebase/goals";
@@ -19,9 +21,22 @@ interface CreateGoalCardProps {
   onCreated?: () => void;
 }
 
-export default function CreateGoalCard({
-  onCreated,
-}: CreateGoalCardProps) {
+const inputClass =
+  "w-full border border-border bg-muted/20 py-3 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-[#22C55E] focus:ring-1 focus:ring-[#22C55E]";
+const labelClass = "mb-1.5 block text-sm font-semibold text-muted-foreground";
+const iconClass =
+  "pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/70";
+
+function getTodayString() {
+  const now = new Date();
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+export default function CreateGoalCard({ onCreated }: CreateGoalCardProps) {
   const [name, setName] = useState("");
   const [type, setType] = useState("");
   const [target, setTarget] = useState("");
@@ -30,17 +45,26 @@ export default function CreateGoalCard({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
-  const resetForm = () => {
+  const clearFields = () => {
     setName("");
     setType("");
     setTarget("");
     setDeadline("");
     setDescription("");
-    setError("");
   };
 
-  const handleSubmit = async () => {
+  const handleClear = () => {
+    clearFields();
+    setError("");
+    setSuccess("");
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSuccess("");
+
     const user = auth.currentUser;
 
     if (!user) {
@@ -48,14 +72,13 @@ export default function CreateGoalCard({
       return;
     }
 
-    if (
-      !name.trim() ||
-      !type ||
-      !target.trim() ||
-      !deadline ||
-      !description.trim()
-    ) {
+    if (!name.trim() || !type || !target.trim() || !deadline || !description.trim()) {
       setError("Please fill in all fields.");
+      return;
+    }
+
+    if (deadline < getTodayString()) {
+      setError("The deadline can't be in the past.");
       return;
     }
 
@@ -74,7 +97,11 @@ export default function CreateGoalCard({
         status: "Active",
       });
 
-      resetForm();
+      clearFields();
+      // The new goal appears in the Active goals list further up the page,
+      // so say so here — otherwise the only visible change is the form
+      // clearing, and it looks like nothing happened.
+      setSuccess("Goal created. You'll find it under Active goals above.");
 
       onCreated?.();
     } catch (error) {
@@ -87,165 +114,143 @@ export default function CreateGoalCard({
 
   return (
     <section>
-      <SectionHeading
-        title="Create a New Goal"
-        subtitle="Set a target and start working towards it"
-      />
+      <SectionHeading title="Create a goal" subtitle="Set a target and start working toward it" />
 
-      <DashboardCard className="relative mt-6 overflow-hidden border-border bg-card shadow-xs transition-colors">
-        {/* Top Accent Strip (Goals domain: Emerald/Teal highlight) */}
-        <div 
-          className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500" 
-          aria-hidden="true" 
-        />
-
+      <DashboardCard accent="emerald" className="mt-6">
         {error && (
-          <div className="mb-6 flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div className="mb-5 flex items-start gap-3 border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-400">
             <AlertCircle className="mt-0.5 shrink-0" size={16} />
             <span>{error}</span>
           </div>
         )}
 
-        <div className="grid gap-6 md:grid-cols-2">
-          {/* Goal Name */}
-          <div className="space-y-2">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Goal Name
-            </label>
+        {success && (
+          <div className="mb-5 flex items-start gap-3 border border-[#22C55E]/30 bg-[#22C55E]/10 px-4 py-3 text-sm text-emerald-700 dark:text-[#22C55E]">
+            <CheckCircle2 className="mt-0.5 shrink-0" size={16} />
+            <span>{success}</span>
+          </div>
+        )}
 
-            <div className="relative">
-              <Target
-                size={18}
-                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/70"
-              />
+        <form onSubmit={handleSubmit} noValidate>
+          <div className="grid gap-5 md:grid-cols-2">
+            {/* Goal name */}
+            <div>
+              <label htmlFor="goal-name" className={labelClass}>
+                Goal name
+              </label>
+              <div className="relative">
+                <Target size={17} className={iconClass} />
+                <input
+                  id="goal-name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Improve sprint speed"
+                  className={`${inputClass} pl-10 pr-4`}
+                />
+              </div>
+            </div>
 
+            {/* Goal type */}
+            <div>
+              <label htmlFor="goal-type" className={labelClass}>
+                Goal type
+              </label>
+              <div className="relative">
+                <Flag size={17} className={iconClass} />
+                <select
+                  id="goal-type"
+                  value={type}
+                  onChange={(e) => setType(e.target.value)}
+                  className={`${inputClass} appearance-none pl-10 pr-10`}
+                >
+                  <option value="" disabled className="bg-card text-muted-foreground">
+                    Select goal type
+                  </option>
+                  <option value="Performance" className="bg-card text-foreground">Performance</option>
+                  <option value="Strength" className="bg-card text-foreground">Strength</option>
+                  <option value="Speed" className="bg-card text-foreground">Speed</option>
+                  <option value="Endurance" className="bg-card text-foreground">Endurance</option>
+                  <option value="Training" className="bg-card text-foreground">Training</option>
+                  <option value="Recovery" className="bg-card text-foreground">Recovery</option>
+                </select>
+                <ChevronDown
+                  size={16}
+                  className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/70"
+                />
+              </div>
+            </div>
+
+            {/* Target */}
+            <div>
+              <label htmlFor="goal-target" className={labelClass}>
+                Target
+              </label>
               <input
+                id="goal-target"
                 type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Improve sprint speed"
-                className="w-full rounded-xl border border-border bg-muted/40 py-2.5 pl-10 pr-4 text-sm text-foreground outline-none transition-all placeholder:text-muted-foreground/50 hover:bg-muted/60 focus:border-emerald-500 focus:bg-background focus:ring-2 focus:ring-emerald-500/20"
+                value={target}
+                onChange={(e) => setTarget(e.target.value)}
+                placeholder="e.g. 12 seconds"
+                className={`${inputClass} px-4`}
               />
+            </div>
+
+            {/* Deadline */}
+            <div>
+              <label htmlFor="goal-deadline" className={labelClass}>
+                Deadline
+              </label>
+              <div className="relative">
+                <CalendarDays size={17} className={iconClass} />
+                <input
+                  id="goal-deadline"
+                  type="date"
+                  min={getTodayString()}
+                  value={deadline}
+                  onChange={(e) => setDeadline(e.target.value)}
+                  className={`${inputClass} pl-10 pr-4 [scheme:light] dark:scheme-dark`}
+                />
+              </div>
             </div>
           </div>
 
-          {/* Goal Type */}
-          <div className="space-y-2">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Goal Type
+          {/* Description */}
+          <div className="mt-5">
+            <label htmlFor="goal-description" className={labelClass}>
+              Description
             </label>
-
-            <div className="relative">
-              <Flag
-                size={18}
-                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/70"
-              />
-
-              <select
-                value={type}
-                onChange={(e) => setType(e.target.value)}
-                className="w-full appearance-none rounded-xl border border-border bg-muted/40 py-2.5 pl-10 pr-10 text-sm text-foreground outline-none transition-all hover:bg-muted/60 focus:border-emerald-500 focus:bg-background focus:ring-2 focus:ring-emerald-500/20"
-              >
-                <option value="" disabled className="bg-card text-muted-foreground">
-                  Select goal type
-                </option>
-                <option value="Performance" className="bg-card text-foreground">Performance</option>
-                <option value="Strength" className="bg-card text-foreground">Strength</option>
-                <option value="Speed" className="bg-card text-foreground">Speed</option>
-                <option value="Endurance" className="bg-card text-foreground">Endurance</option>
-                <option value="Training" className="bg-card text-foreground">Training</option>
-                <option value="Recovery" className="bg-card text-foreground">Recovery</option>
-              </select>
-
-              <ChevronDown
-                size={16}
-                className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/70"
-              />
-            </div>
-          </div>
-
-          {/* Target */}
-          <div className="space-y-2">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Target
-            </label>
-
-            <input
-              type="text"
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-              placeholder="e.g. 12 seconds"
-              className="w-full rounded-xl border border-border bg-muted/40 py-2.5 px-4 text-sm text-foreground outline-none transition-all placeholder:text-muted-foreground/50 hover:bg-muted/60 focus:border-emerald-500 focus:bg-background focus:ring-2 focus:ring-emerald-500/20"
+            <textarea
+              id="goal-description"
+              rows={4}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Describe what you want to achieve..."
+              className={`${inputClass} resize-none px-4`}
             />
           </div>
 
-          {/* Deadline */}
-          <div className="space-y-2">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Deadline
-            </label>
+          {/* Actions */}
+          <div className="mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-5">
+            <Button type="button" variant="outline" size="sm" onClick={handleClear} disabled={loading}>
+              Clear
+            </Button>
 
-            <div className="relative">
-              <CalendarDays
-                size={18}
-                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/70"
-              />
-
-              <input
-                type="date"
-                value={deadline}
-                onChange={(e) => setDeadline(e.target.value)}
-                className="w-full rounded-xl border border-border bg-muted/40 py-2.5 pl-10 pr-4 text-sm text-foreground outline-none transition-all hover:bg-muted/60 focus:border-emerald-500 focus:bg-background focus:ring-2 focus:ring-emerald-500/20 [color-scheme:light] dark:[color-scheme:dark]"
-              />
-            </div>
+            <Button type="submit" variant="primary" size="sm" disabled={loading}>
+              {loading ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>Creating...</span>
+                </>
+              ) : (
+                <>
+                  <Plus size={16} />
+                  <span>Create goal</span>
+                </>
+              )}
+            </Button>
           </div>
-        </div>
-
-        {/* Description */}
-        <div className="mt-6 space-y-2">
-          <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Description
-          </label>
-
-          <textarea
-            rows={4}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Describe what you want to achieve..."
-            className="w-full resize-none rounded-xl border border-border bg-muted/40 p-4 text-sm text-foreground outline-none transition-all placeholder:text-muted-foreground/50 hover:bg-muted/60 focus:border-emerald-500 focus:bg-background focus:ring-2 focus:ring-emerald-500/20"
-          />
-        </div>
-
-        {/* Actions */}
-        <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-border/50 pt-5">
-          <button
-            type="button"
-            onClick={resetForm}
-            disabled={loading}
-            className="rounded-xl border border-border bg-transparent px-4 py-2.5 text-sm font-medium text-muted-foreground transition hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Cancel
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={loading}
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-medium text-white shadow-xs transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/30 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-emerald-500 dark:hover:bg-emerald-600 dark:text-zinc-950"
-          >
-            {loading ? (
-              <>
-                <Loader2 size={16} className="animate-spin" />
-                <span>Creating...</span>
-              </>
-            ) : (
-              <>
-                <Plus size={16} />
-                <span>Create Goal</span>
-              </>
-            )}
-          </button>
-        </div>
+        </form>
       </DashboardCard>
     </section>
   );

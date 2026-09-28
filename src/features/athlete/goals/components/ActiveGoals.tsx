@@ -1,18 +1,11 @@
 import { useState } from "react";
 
-import {
-  Dumbbell,
-  Gauge,
-  Timer,
-  Trophy,
-  Target,
-  Pencil,
-  X,
-  Save,
-} from "lucide-react";
+import { Dumbbell, Gauge, Timer, Trophy, Target, Pencil, X, Save } from "lucide-react";
 
 import DashboardCard from "@/components/ui/DashboardCard";
 import SectionHeading from "@/components/ui/SectionHeading";
+import StatBar from "@/components/ui/StatBar";
+import Button from "@/components/ui/Button";
 
 import { auth } from "@/services/firebase/firebase";
 import { updateGoalProgress } from "@/services/firebase/goals";
@@ -25,72 +18,63 @@ interface ActiveGoalsProps {
   onUpdated?: () => void;
 }
 
+const inputClass =
+  "w-full border border-border bg-muted/20 px-4 py-3 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-[#22C55E] focus:ring-1 focus:ring-[#22C55E] disabled:opacity-50";
+const labelClass = "mb-1.5 block text-sm font-semibold text-muted-foreground";
+
 function getGoalIcon(type: string) {
   switch (type) {
     case "Strength":
       return <Dumbbell size={20} />;
-
     case "Speed":
       return <Timer size={20} />;
-
     case "Endurance":
       return <Gauge size={20} />;
-
     case "Training":
       return <Trophy size={20} />;
-
     default:
       return <Target size={20} />;
   }
 }
 
+// Kept to a small, consistent palette: green for good/on track, amber only
+// for the one state that actually needs attention.
 function getStatusStyle(progress: number) {
   if (progress >= 80) {
     return {
       label: "Excellent",
-      className:
-        "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+      className: "border-emerald-600/40 bg-emerald-500/10 text-emerald-700 dark:border-[#22C55E]/50 dark:text-[#22C55E]",
     };
   }
 
   if (progress >= 50) {
     return {
-      label: "On Track",
-      className:
-        "bg-primary/10 text-primary",
+      label: "On track",
+      className: "border-emerald-600/30 bg-emerald-500/5 text-emerald-700 dark:border-[#22C55E]/30 dark:text-[#22C55E]",
     };
   }
 
   return {
-    label: "Needs Attention",
-    className:
-      "bg-yellow-500/10 text-yellow-600 dark:text-yellow-400",
+    label: "Needs attention",
+    className: "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
   };
 }
 
-export default function ActiveGoals({
-  goals,
-  loading,
-  onUpdated,
-}: ActiveGoalsProps) {
-  const [editingGoalId, setEditingGoalId] =
-    useState<string | null>(null);
+function formatDeadline(deadline?: string) {
+  if (!deadline) return "No deadline";
+  const date = new Date(`${deadline}T00:00:00`);
+  if (isNaN(date.getTime())) return "No deadline";
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
 
-  const [currentValue, setCurrentValue] =
-    useState("");
+export default function ActiveGoals({ goals, loading, onUpdated }: ActiveGoalsProps) {
+  const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
+  const [currentValue, setCurrentValue] = useState("");
+  const [progress, setProgress] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
-  const [progress, setProgress] =
-    useState("");
-
-  const [saving, setSaving] =
-    useState(false);
-
-  const [error, setError] =
-    useState("");
-
-  const activeGoals = goals.filter(
-    (goal) => goal.status === "Active"
-  );
+  const activeGoals = goals.filter((goal) => goal.status === "Active");
 
   const openUpdateForm = (goal: Goal) => {
     setEditingGoalId(goal.id ?? null);
@@ -126,15 +110,8 @@ export default function ActiveGoals({
 
     const progressNumber = Number(progress);
 
-    if (
-      progress === "" ||
-      Number.isNaN(progressNumber) ||
-      progressNumber < 0 ||
-      progressNumber > 100
-    ) {
-      setError(
-        "Progress must be between 0 and 100."
-      );
+    if (progress === "" || Number.isNaN(progressNumber) || progressNumber < 0 || progressNumber > 100) {
+      setError("Progress must be between 0 and 100.");
       return;
     }
 
@@ -142,25 +119,13 @@ export default function ActiveGoals({
       setSaving(true);
       setError("");
 
-      await updateGoalProgress(
-        user.uid,
-        goal.id,
-        progressNumber,
-        currentValue.trim()
-      );
+      await updateGoalProgress(user.uid, goal.id, progressNumber, currentValue.trim());
 
       closeUpdateForm();
-
       onUpdated?.();
     } catch (error) {
-      console.error(
-        "Failed to update goal:",
-        error
-      );
-
-      setError(
-        "Unable to update goal. Please try again."
-      );
+      console.error("Failed to update goal:", error);
+      setError("Unable to update goal. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -168,252 +133,140 @@ export default function ActiveGoals({
 
   return (
     <section>
-      <SectionHeading
-        title="Active Goals"
-        subtitle="Track your current athletic targets"
-      />
+      <SectionHeading title="Active goals" subtitle="Track your current targets" />
 
       {loading ? (
-        <div className="mt-6 rounded-2xl border border-border bg-muted/50 p-8 text-center">
-          <p className="text-muted-foreground">
-            Loading your goals...
-          </p>
+        <div className="mt-6 border border-border bg-muted/20 p-8 text-center">
+          <p className="text-sm text-muted-foreground">Loading...</p>
         </div>
       ) : activeGoals.length === 0 ? (
-        <div className="mt-6 rounded-2xl border border-dashed border-border bg-muted/30 p-10 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/10">
-            <Target
-              size={24}
-              className="text-emerald-500"
-            />
+        <div className="mt-6 border border-dashed border-border p-10 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center border border-[#22C55E]/30 bg-[#22C55E]/10 text-[#22C55E]">
+            <Target size={22} />
           </div>
-
-          <h3 className="mt-4 font-semibold text-foreground">
-            No active goals
-          </h3>
-
-          <p className="mt-2 text-sm text-muted-foreground">
-            Create a new goal below to start tracking
-            your progress.
-          </p>
+          <h3 className="mt-4 text-base font-bold text-foreground">No active goals</h3>
+          <p className="mt-1 text-sm text-muted-foreground">Create a goal below to start tracking your progress.</p>
         </div>
       ) : (
         <div className="mt-6 grid gap-6 xl:grid-cols-2">
           {activeGoals.map((goal) => {
-            const status = getStatusStyle(
-              goal.progress
-            );
-
-            const isEditing =
-              editingGoalId === goal.id;
+            const status = getStatusStyle(goal.progress);
+            const isEditing = editingGoalId === goal.id;
 
             return (
               <DashboardCard key={goal.id} accent="emerald">
-                {/* Header */}
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-4">
-                    <div className="rounded-xl bg-emerald-500/10 p-3 text-emerald-500">
+                    <div className="border border-[#22C55E]/30 bg-[#22C55E]/10 p-2.5 text-[#22C55E]">
                       {getGoalIcon(goal.type)}
                     </div>
 
                     <div>
-                      <h3 className="font-semibold text-foreground">
-                        {goal.name}
-                      </h3>
-
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {goal.description}
-                      </p>
+                      <h3 className="text-base font-bold text-foreground">{goal.name}</h3>
+                      <p className="mt-0.5 text-sm text-muted-foreground">{goal.description}</p>
                     </div>
                   </div>
 
-                  <span
-                    className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${status.className}`}
-                  >
+                  <span className={`shrink-0 border px-2.5 py-1 text-xs font-bold ${status.className}`}>
                     {status.label}
                   </span>
                 </div>
 
-                {/* Progress */}
-                <div className="mt-7">
-                  <div className="mb-2 flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">
-                      Progress
-                    </span>
-
-                    <span className="font-semibold text-foreground">
-                      {goal.progress}%
-                    </span>
+                <div className="mt-6">
+                  <div className="mb-1.5 flex items-center justify-between text-sm">
+                    <span className="text-muted-foreground">Progress</span>
+                    <span className="font-bold text-foreground">{goal.progress}%</span>
                   </div>
-
-                  <div className="h-2.5 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-teal-400 transition-all duration-500"
-                      style={{
-                        width: `${Math.min(
-                          goal.progress,
-                          100
-                        )}%`,
-                      }}
-                    />
-                  </div>
+                  <StatBar percent={Math.min(goal.progress, 100)} />
                 </div>
 
-                {/* Current / Target */}
                 <div className="mt-5 flex items-center justify-between">
                   <div>
-                    <p className="text-xs text-muted-foreground">
-                      Current
-                    </p>
-
-                    <p className="mt-1 font-semibold text-foreground">
-                      {goal.current}
-                    </p>
+                    <p className="text-xs text-muted-foreground">Current</p>
+                    <p className="mt-0.5 text-sm font-bold text-foreground">{goal.current}</p>
                   </div>
-
                   <div className="text-right">
-                    <p className="text-xs text-muted-foreground">
-                      Target
-                    </p>
-
-                    <p className="mt-1 font-semibold text-foreground">
-                      {goal.target}
-                    </p>
+                    <p className="text-xs text-muted-foreground">Target</p>
+                    <p className="mt-0.5 text-sm font-bold text-foreground">{goal.target}</p>
                   </div>
                 </div>
 
-                {/* Deadline */}
                 <div className="mt-5 border-t border-border pt-4">
                   <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">
-                      Deadline
-                    </span>
-
-                    <span className="font-medium text-foreground">
-                      {new Date(
-                        `${goal.deadline}T00:00:00`
-                      ).toLocaleDateString(
-                        "en-US",
-                        {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        }
-                      )}
+                    <span className="text-muted-foreground">Deadline</span>
+                    <span className="font-bold text-foreground">
+                      {formatDeadline(goal.deadline)}
                     </span>
                   </div>
                 </div>
 
-                {/* Update Button */}
                 {!isEditing && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openUpdateForm(goal)
-                    }
-                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
-                  >
+                  <Button variant="primary" size="md" className="mt-5 w-full" onClick={() => openUpdateForm(goal)}>
                     <Pencil size={16} />
-                    Update Progress
-                  </button>
+                    <span>Update progress</span>
+                  </Button>
                 )}
 
-                {/* Update Form */}
                 {isEditing && (
-                  <div className="mt-5 rounded-2xl border border-border bg-muted/70 p-5">
+                  <div className="mt-5 border border-border bg-muted/20 p-5">
                     <div className="mb-4 flex items-center justify-between">
-                      <h4 className="font-semibold text-foreground">
-                        Update Goal Progress
-                      </h4>
-
+                      <h4 className="text-sm font-bold text-foreground">Update progress</h4>
                       <button
                         type="button"
                         onClick={closeUpdateForm}
                         disabled={saving}
-                        className="rounded-lg p-2 text-muted-foreground transition hover:bg-accent hover:text-foreground"
+                        aria-label="Close"
+                        className="p-1.5 text-muted-foreground transition hover:bg-muted/40 hover:text-foreground"
                       >
                         <X size={18} />
                       </button>
                     </div>
 
                     {error && (
-                      <div className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-400">
+                      <div className="mb-4 border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-400">
                         {error}
                       </div>
                     )}
 
                     <div className="grid gap-4 sm:grid-cols-2">
-                      {/* Current Value */}
                       <div>
-                        <label className="mb-2 block text-sm font-medium text-foreground">
-                          Current Value
-                        </label>
-
+                        <label className={labelClass}>Current value</label>
                         <input
                           type="text"
                           value={currentValue}
-                          onChange={(e) =>
-                            setCurrentValue(
-                              e.target.value
-                            )
-                          }
+                          onChange={(e) => setCurrentValue(e.target.value)}
                           placeholder="e.g. 12.4s"
                           disabled={saving}
-                          className="w-full rounded-xl border border-border bg-card px-4 py-3 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary disabled:opacity-50"
+                          className={inputClass}
                         />
                       </div>
 
-                      {/* Progress */}
                       <div>
-                        <label className="mb-2 block text-sm font-medium text-foreground">
-                          Progress (%)
-                        </label>
-
+                        <label className={labelClass}>Progress (%)</label>
                         <input
                           type="number"
                           min="0"
                           max="100"
                           value={progress}
-                          onChange={(e) =>
-                            setProgress(
-                              e.target.value
-                            )
-                          }
+                          onChange={(e) => setProgress(e.target.value)}
                           disabled={saving}
-                          className="w-full rounded-xl border border-border bg-card px-4 py-3 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary disabled:opacity-50"
+                          className={inputClass}
                         />
                       </div>
                     </div>
 
                     <p className="mt-3 text-xs text-muted-foreground">
-                      Setting progress to 100% will
-                      automatically complete this goal.
+                      Setting progress to 100% marks this goal as complete.
                     </p>
 
-                    {/* Form Actions */}
-                    <div className="mt-5 flex justify-end gap-3">
-                      <button
-                        type="button"
-                        onClick={closeUpdateForm}
-                        disabled={saving}
-                        className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-medium text-foreground transition hover:bg-accent disabled:opacity-50"
-                      >
+                    <div className="mt-5 flex justify-end gap-2">
+                      <Button variant="outline" size="sm" onClick={closeUpdateForm} disabled={saving}>
                         Cancel
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleUpdate(goal)
-                        }
-                        disabled={saving}
-                        className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <Save size={16} />
-                        {saving
-                          ? "Saving..."
-                          : "Save Progress"}
-                      </button>
+                      </Button>
+                      <Button variant="primary" size="sm" onClick={() => handleUpdate(goal)} disabled={saving}>
+                        <Save size={15} />
+                        <span>{saving ? "Saving..." : "Save"}</span>
+                      </Button>
                     </div>
                   </div>
                 )}
