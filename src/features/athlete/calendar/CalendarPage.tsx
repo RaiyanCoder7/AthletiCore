@@ -8,18 +8,12 @@ import AddEventCard from "./components/AddEventCard";
 import type { CalendarEvent } from "./components/AddEventCard";
 
 import { auth } from "@/services/firebase/firebase";
-import {
-  getCalendarEvents,
-  updateCalendarEvent,
-} from "@/services/firebase/calendar";
+import { getCalendarEvents, updateCalendarEvent } from "@/services/firebase/calendar";
 
 export default function CalendarPage() {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
-
-  // Event currently being edited
-  const [editingEvent, setEditingEvent] =
-    useState<CalendarEvent | null>(null);
+  const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
 
   useEffect(() => {
     const loadEvents = async () => {
@@ -31,15 +25,10 @@ export default function CalendarPage() {
       }
 
       try {
-        const calendarEvents =
-          await getCalendarEvents(user.uid);
-
+        const calendarEvents = await getCalendarEvents(user.uid);
         setEvents(calendarEvents);
       } catch (error) {
-        console.error(
-          "Failed to load calendar events:",
-          error
-        );
+        console.error("Failed to load calendar events:", error);
       } finally {
         setLoading(false);
       }
@@ -48,127 +37,71 @@ export default function CalendarPage() {
     loadEvents();
   }, []);
 
-  /* -----------------------------
-     Add Event
-  ----------------------------- */
-
-  const handleAddEvent = (
-    event: CalendarEvent
-  ) => {
-    setEvents((currentEvents) => [
-      ...currentEvents,
-      event,
-    ]);
+  const handleAddEvent = (event: CalendarEvent) => {
+    setEvents((currentEvents) => [...currentEvents, event]);
   };
 
-  /* -----------------------------
-     Delete Event
-  ----------------------------- */
-
-  const handleEventDeleted = (
-    eventId: string
-  ) => {
-    setEvents((currentEvents) =>
-      currentEvents.filter(
-        (event) => event.id !== eventId
-      )
-    );
+  const handleEventDeleted = (eventId: string) => {
+    setEvents((currentEvents) => currentEvents.filter((event) => event.id !== eventId));
   };
 
-  /* -----------------------------
-     Start Editing Event
-  ----------------------------- */
-
-  const handleEditEvent = (
-    event: CalendarEvent
-  ) => {
+  const handleEditEvent = (event: CalendarEvent) => {
     setEditingEvent(event);
-
-    document
-      .getElementById("add-event")
-      ?.scrollIntoView({
-        behavior: "smooth",
-      });
+    document.getElementById("add-event")?.scrollIntoView({ behavior: "smooth" });
   };
 
-  /* -----------------------------
-     Update Event
-  ----------------------------- */
+  // BUG FIX: previously nothing ever set editingEvent back to null except a
+  // successful update, so "Cancel Edit" only cleared the form's fields
+  // while the page still believed an edit was in progress.
+  const handleCancelEdit = () => {
+    setEditingEvent(null);
+  };
 
-  const handleUpdateEvent = async (
-    updatedEvent: CalendarEvent
-  ) => {
+  const handleUpdateEvent = async (updatedEvent: CalendarEvent) => {
     const user = auth.currentUser;
 
-    if (!user || !updatedEvent.id) {
-      return;
-    }
+    if (!user || !updatedEvent.id) return;
 
     try {
-      await updateCalendarEvent(
-        user.uid,
-        updatedEvent.id,
-        {
-          title: updatedEvent.title,
-          type: updatedEvent.type,
-          date: updatedEvent.date,
-          time: updatedEvent.time,
-          notes: updatedEvent.notes,
-        }
-      );
+      await updateCalendarEvent(user.uid, updatedEvent.id, {
+        title: updatedEvent.title,
+        type: updatedEvent.type,
+        date: updatedEvent.date,
+        time: updatedEvent.time,
+        notes: updatedEvent.notes,
+      });
 
       setEvents((currentEvents) =>
-        currentEvents.map((event) =>
-          event.id === updatedEvent.id
-            ? updatedEvent
-            : event
-        )
+        currentEvents.map((event) => (event.id === updatedEvent.id ? updatedEvent : event))
       );
 
       setEditingEvent(null);
     } catch (error) {
-      console.error(
-        "Failed to update calendar event:",
-        error
-      );
+      console.error("Failed to update calendar event:", error);
     }
   };
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
 
   return (
     <div className="space-y-8">
       <CalendarHero
         totalEvents={events.length}
         upcomingEvents={
-          events.filter((event) => {
-            const today = new Date();
-
-            today.setHours(0, 0, 0, 0);
-
-            const eventDate = new Date(
-              `${event.date}T00:00:00`
-            );
-
-            return eventDate >= today;
-          }).length
+          events.filter((event) => new Date(`${event.date}T00:00:00`) >= today).length
         }
-        competitionEvents={
-          events.filter(
-            (event) => event.type === "Competition"
-          ).length
-        }
+        competitionEvents={events.filter((event) => event.type === "Competition").length}
+        // BUG FIX: was computed as total - competitions, which counted
+        // Recovery and Personal events as Training too. Now it only counts
+        // events actually typed "Training".
+        trainingEvents={events.filter((event) => event.type === "Training").length}
         onAddEvent={() => {
-          document
-            .getElementById("add-event")
-            ?.scrollIntoView({
-              behavior: "smooth",
-            });
-          }}
-        />
-
-      <MonthlyCalendar
-        events={events}
-        loading={loading}
+          document.getElementById("add-event")?.scrollIntoView({ behavior: "smooth" });
+        }}
       />
+
+      <MonthlyCalendar events={events} loading={loading} />
 
       <UpcomingEvents
         events={events}
@@ -182,6 +115,7 @@ export default function CalendarPage() {
           onAddEvent={handleAddEvent}
           editingEvent={editingEvent}
           onUpdateEvent={handleUpdateEvent}
+          onCancelEdit={handleCancelEdit}
         />
       </div>
     </div>

@@ -39,7 +39,7 @@ export async function addCalendarEvent(
     "calendarEvents"
   );
 
-  await addDoc(eventsRef, {
+  const docRef = await addDoc(eventsRef, {
     title: event.title,
     type: event.type,
     date: event.date,
@@ -47,6 +47,13 @@ export async function addCalendarEvent(
     notes: event.notes,
     createdAt: serverTimestamp(),
   });
+
+  // BUG FIX: this used to return nothing. Callers need the new document's
+  // id to identify the event they just created — without it, a newly
+  // added event had no id until the page reloaded and re-fetched from
+  // Firestore, which broke editing or deleting it right away (see
+  // AddEventCard.tsx / CalendarPage.tsx).
+  return docRef.id;
 }
 
 /* -----------------------------
