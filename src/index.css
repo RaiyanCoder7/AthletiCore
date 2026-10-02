@@ -3,8 +3,6 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
 
-@custom-variant dark (&:is(.dark *));
-
 :root {
   /* Surfaces & Base Layout (Light: Subtle Off-White Canvas + Crisp White Cards) */
   --background: oklch(0.985 0.003 247);             /* Clean soft slate canvas */
@@ -122,6 +120,8 @@
   --sidebar-ring: oklch(0.62 0.18 255 / 30%);
 }
 
+/* Tailwind CSS v4 directive; not a standard CSS at-rule. */
+/* stylelint-disable at-rule-no-unknown */
 @theme inline {
   --font-sans: "Geist Variable", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
@@ -182,6 +182,7 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 }
+/* stylelint-enable at-rule-no-unknown */
 
 @layer base {
   * {
