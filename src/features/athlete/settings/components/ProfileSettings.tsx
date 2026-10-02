@@ -1,24 +1,12 @@
 import { useEffect, useState } from "react";
-import {
-  AlertCircle,
-  CheckCircle2,
-  ChevronDown,
-  Loader2,
-  Mail,
-  Phone,
-  Save,
-  Shield,
-  UserRound,
-} from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronDown, Loader2, Mail, Phone, Save, Shield, UserRound } from "lucide-react";
 
 import DashboardCard from "@/components/ui/DashboardCard";
 import SectionHeading from "@/components/ui/SectionHeading";
+import Button from "@/components/ui/Button";
 
 import { auth } from "@/services/firebase/firebase";
-import {
-  getUserProfile,
-  updateUserProfile,
-} from "@/services/firebase/users";
+import { getUserProfile, updateUserProfile } from "@/services/firebase/users";
 
 export default function ProfileSettings() {
   const [name, setName] = useState("");
@@ -33,10 +21,6 @@ export default function ProfileSettings() {
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-
-  /* -----------------------------
-      Load User Profile
-  ----------------------------- */
 
   useEffect(() => {
     let isMounted = true;
@@ -63,10 +47,7 @@ export default function ProfileSettings() {
           setName(profile.name || user.displayName || "");
           setEmail(profile.email || user.email || "");
           setPhone(profile.phone || "");
-          setPosition(
-            profile.position ||
-              (userRole === "coach" ? "Head Coach" : "Athlete")
-          );
+          setPosition(profile.position || (userRole === "coach" ? "Head Coach" : "Athlete"));
           setBio(profile.bio || "");
         } else {
           setName(user.displayName || "");
@@ -92,10 +73,6 @@ export default function ProfileSettings() {
     };
   }, []);
 
-  /* -----------------------------
-      Save User Profile
-  ----------------------------- */
-
   const handleSave = async () => {
     const user = auth.currentUser;
 
@@ -114,15 +91,19 @@ export default function ProfileSettings() {
       setError("");
       setSuccess("");
 
+      // "role" used to be passed here too, with a comment claiming it
+      // "preserves the role in Firestore" — but updateUserProfile already
+      // strips role from every update (and the security rules block it
+      // regardless), so it was a dead parameter doing nothing. Removed for
+      // clarity; the role genuinely never changes through this form.
       await updateUserProfile(user.uid, {
         name: name.trim(),
         position,
         phone: phone.trim(),
         bio: bio.trim(),
-        role, // Preserves the role in Firestore
       });
 
-      setSuccess("Profile updated successfully.");
+      setSuccess("Profile updated.");
     } catch (err) {
       console.error("Failed to update profile:", err);
       setError("Unable to save your profile. Please try again.");
@@ -135,210 +116,131 @@ export default function ProfileSettings() {
 
   return (
     <section>
-      <SectionHeading
-        title="Profile Settings"
-        subtitle="Update your personal credentials and role information"
-      />
+      <SectionHeading title="Profile" subtitle="Update your personal details" />
 
-      <DashboardCard className="relative mt-6 overflow-hidden border-border bg-card shadow-xs transition-colors">
-        {/* Top Accent Strip */}
-        <div
-          className={`absolute inset-x-0 top-0 h-1 bg-linear-to-r ${
-            isCoach
-              ? "from-emerald-600 via-teal-500 to-green-400"
-              : "from-blue-600 via-indigo-500 to-sky-400"
-          }`}
-          aria-hidden="true"
-        />
-
-        {/* Error Feedback */}
+      <DashboardCard accent="emerald" className="mt-6">
         {error && (
-          <div className="mb-6 flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div className="mb-5 flex items-start gap-3 border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-400">
             <AlertCircle className="mt-0.5 shrink-0" size={16} />
             <span>{error}</span>
           </div>
         )}
 
-        {/* Success Feedback */}
         {success && (
-          <div className="mb-6 flex items-start gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-600 dark:text-emerald-400">
+          <div className="mb-5 flex items-start gap-3 border border-[#22C55E]/30 bg-[#22C55E]/10 px-4 py-3 text-sm text-emerald-700 dark:text-[#22C55E]">
             <CheckCircle2 className="mt-0.5 shrink-0" size={16} />
             <span>{success}</span>
           </div>
         )}
 
         {loading ? (
-          <div className="space-y-6 py-2">
-            <div className="grid gap-6 md:grid-cols-2">
+          <div className="space-y-6">
+            <div className="grid gap-5 md:grid-cols-2">
               {Array.from({ length: 4 }).map((_, idx) => (
                 <div key={idx} className="space-y-2">
-                  <div className="h-3.5 w-24 animate-pulse rounded bg-muted/60" />
-                  <div className="h-10 w-full animate-pulse rounded-xl bg-muted/40" />
+                  <div className="h-3.5 w-24 animate-pulse bg-muted/50" />
+                  <div className="h-11 w-full animate-pulse bg-muted/30" />
                 </div>
               ))}
-            </div>
-            <div className="space-y-2">
-              <div className="h-3.5 w-16 animate-pulse rounded bg-muted/60" />
-              <div className="h-28 w-full animate-pulse rounded-xl bg-muted/40" />
             </div>
           </div>
         ) : (
           <>
-            <div className="grid gap-6 md:grid-cols-2">
-              {/* Full Name */}
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Full Name <span className="text-destructive">*</span>
+            <div className="grid gap-5 md:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold text-muted-foreground">
+                  Full name <span className="text-rose-600 dark:text-rose-400">*</span>
                 </label>
-
                 <div className="relative">
-                  <UserRound
-                    size={18}
-                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/70"
-                  />
-
+                  <UserRound size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/70" />
                   <input
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Enter your full name"
                     disabled={saving}
-                    className="w-full rounded-xl border border-border bg-muted/40 py-2.5 pl-10 pr-4 text-sm text-foreground outline-none transition-all placeholder:text-muted-foreground/50 hover:bg-muted/60 focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="w-full border border-border bg-muted/20 py-3 pl-10 pr-4 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-[#22C55E] focus:ring-1 focus:ring-[#22C55E] disabled:opacity-50"
                   />
                 </div>
               </div>
 
-              {/* Email Address */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Email Address
-                  </label>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground/70">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="block text-sm font-semibold text-muted-foreground">Email</label>
+                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                     <Shield size={11} />
-                    Managed by Auth
+                    Managed by login
                   </span>
                 </div>
-
                 <div className="relative">
-                  <Mail
-                    size={18}
-                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/50"
-                  />
-
+                  <Mail size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/50" />
                   <input
                     type="email"
                     value={email}
                     disabled
-                    className="w-full cursor-not-allowed rounded-xl border border-border/60 bg-muted/20 py-2.5 pl-10 pr-4 text-sm text-muted-foreground outline-none opacity-80"
+                    className="w-full cursor-not-allowed border border-border bg-muted/10 py-3 pl-10 pr-4 text-sm text-muted-foreground outline-none"
                   />
                 </div>
               </div>
 
-              {/* Phone Number */}
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Phone Number
-                </label>
-
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold text-muted-foreground">Phone</label>
                 <div className="relative">
-                  <Phone
-                    size={18}
-                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/70"
-                  />
-
+                  <Phone size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/70" />
                   <input
                     type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="e.g. +91 98765 43210"
                     disabled={saving}
-                    className="w-full rounded-xl border border-border bg-muted/40 py-2.5 pl-10 pr-4 text-sm text-foreground outline-none transition-all placeholder:text-muted-foreground/50 hover:bg-muted/60 focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="w-full border border-border bg-muted/20 py-3 pl-10 pr-4 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-[#22C55E] focus:ring-1 focus:ring-[#22C55E] disabled:opacity-50"
                   />
                 </div>
               </div>
 
-              {/* Position / Tactical Role */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Assigned Role & Title
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="block text-sm font-semibold text-muted-foreground">
+                    {isCoach ? "Role" : "Position"}
                   </label>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${
-                      isCoach
-                        ? "border border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
-                        : "border border-blue-500/30 bg-blue-500/10 text-blue-500"
-                    }`}
-                  >
+                  <span className="inline-flex items-center gap-1 border border-[#22C55E]/30 bg-[#22C55E]/10 px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-[#22C55E]">
                     <Shield size={10} />
                     {role}
                   </span>
                 </div>
 
                 <div className="relative">
-                  {isCoach ? (
-                    <select
-                      value={position}
-                      onChange={(e) => setPosition(e.target.value)}
-                      disabled={saving}
-                      className="w-full appearance-none rounded-xl border border-border bg-muted/40 py-2.5 pl-4 pr-10 text-sm text-foreground outline-none transition-all hover:bg-muted/60 focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <option value="Head Coach" className="bg-card text-foreground">
-                        Head Coach
-                      </option>
-                      <option value="Assistant Coach" className="bg-card text-foreground">
-                        Assistant Coach
-                      </option>
-                      <option value="Tactical Analyst" className="bg-card text-foreground">
-                        Tactical Analyst
-                      </option>
-                      <option value="Conditioning Coach" className="bg-card text-foreground">
-                        Conditioning Coach
-                      </option>
-                      <option value="Goalkeeping Coach" className="bg-card text-foreground">
-                        Goalkeeping Coach
-                      </option>
-                    </select>
-                  ) : (
-                    <select
-                      value={position}
-                      onChange={(e) => setPosition(e.target.value)}
-                      disabled={saving}
-                      className="w-full appearance-none rounded-xl border border-border bg-muted/40 py-2.5 pl-4 pr-10 text-sm text-foreground outline-none transition-all hover:bg-muted/60 focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <option value="Athlete" className="bg-card text-foreground">
-                        Athlete
-                      </option>
-                      <option value="Goalkeeper" className="bg-card text-foreground">
-                        Goalkeeper
-                      </option>
-                      <option value="Defender" className="bg-card text-foreground">
-                        Defender
-                      </option>
-                      <option value="Midfielder" className="bg-card text-foreground">
-                        Midfielder
-                      </option>
-                      <option value="Forward" className="bg-card text-foreground">
-                        Forward
-                      </option>
-                    </select>
-                  )}
-
-                  <ChevronDown
-                    size={16}
-                    className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/70"
-                  />
+                  <select
+                    value={position}
+                    onChange={(e) => setPosition(e.target.value)}
+                    disabled={saving}
+                    className="w-full appearance-none border border-border bg-muted/20 py-3 pl-4 pr-10 text-sm text-foreground outline-none transition focus:border-[#22C55E] focus:ring-1 focus:ring-[#22C55E] disabled:opacity-50"
+                  >
+                    {isCoach ? (
+                      <>
+                        <option value="Head Coach">Head Coach</option>
+                        <option value="Assistant Coach">Assistant Coach</option>
+                        <option value="Tactical Analyst">Tactical Analyst</option>
+                        <option value="Conditioning Coach">Conditioning Coach</option>
+                        <option value="Goalkeeping Coach">Goalkeeping Coach</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="Athlete">Athlete</option>
+                        <option value="Goalkeeper">Goalkeeper</option>
+                        <option value="Defender">Defender</option>
+                        <option value="Midfielder">Midfielder</option>
+                        <option value="Forward">Forward</option>
+                      </>
+                    )}
+                  </select>
+                  <ChevronDown size={16} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground/70" />
                 </div>
               </div>
             </div>
 
-            {/* Bio */}
-            <div className="mt-6 space-y-2">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Bio
-              </label>
-
+            <div className="mt-5">
+              <label className="mb-1.5 block text-sm font-semibold text-muted-foreground">Bio</label>
               <textarea
                 rows={4}
                 value={bio}
@@ -346,21 +248,15 @@ export default function ProfileSettings() {
                 disabled={saving}
                 placeholder={
                   isCoach
-                    ? "Coaching background, licenses (e.g. AFC / UEFA), tactical philosophies, or squad targets..."
-                    : "Tell us a little about your athletic journey, training focus, or current targets..."
+                    ? "Coaching background, licenses, or focus areas..."
+                    : "Tell us about your athletic journey or current goals..."
                 }
-                className="w-full resize-none rounded-xl border border-border bg-muted/40 p-4 text-sm text-foreground outline-none transition-all placeholder:text-muted-foreground/50 hover:bg-muted/60 focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50"
+                className="w-full resize-none border border-border bg-muted/20 p-4 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-[#22C55E] focus:ring-1 focus:ring-[#22C55E] disabled:opacity-50"
               />
             </div>
 
-            {/* Action Buttons */}
-            <div className="mt-6 flex justify-end border-t border-border/50 pt-5">
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={saving}
-                className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-xs transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50"
-              >
+            <div className="mt-6 flex justify-end border-t border-border pt-5">
+              <Button variant="primary" size="sm" onClick={handleSave} disabled={saving}>
                 {saving ? (
                   <>
                     <Loader2 size={16} className="animate-spin" />
@@ -369,10 +265,10 @@ export default function ProfileSettings() {
                 ) : (
                   <>
                     <Save size={16} />
-                    <span>Save Changes</span>
+                    <span>Save</span>
                   </>
                 )}
-              </button>
+              </Button>
             </div>
           </>
         )}

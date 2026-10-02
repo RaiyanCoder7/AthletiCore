@@ -8,28 +8,35 @@ import {
   LogOut,
   ShieldCheck,
   Trash2,
-  X,
 } from "lucide-react";
 
-import {
-  EmailAuthProvider,
-  deleteUser,
-  reauthenticateWithCredential,
-  signOut,
-  updatePassword,
-} from "firebase/auth";
-
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-} from "firebase/firestore";
+import { EmailAuthProvider, deleteUser, reauthenticateWithCredential, signOut, updatePassword } from "firebase/auth";
+import { collection, deleteDoc, doc, getDocs } from "firebase/firestore";
 
 import DashboardCard from "@/components/ui/DashboardCard";
 import SectionHeading from "@/components/ui/SectionHeading";
+import Button from "@/components/ui/Button";
 
 import { auth, db } from "@/services/firebase/firebase";
+
+// All seven athlete subcollections, per firestore.rules. The previous
+// version only listed three of these, so performanceTests, recoveryEntries,
+// achievements and matches were silently left behind as orphaned documents
+// after "permanent" account deletion — data nobody could delete afterward,
+// since the account that owned it no longer exists.
+const ATHLETE_SUBCOLLECTIONS = [
+  "goals",
+  "trainingSessions",
+  "performanceTests",
+  "calendarEvents",
+  "recoveryEntries",
+  "achievements",
+  "matches",
+];
+
+const inputClass =
+  "w-full border border-border bg-muted/20 px-4 py-3 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-[#22C55E] focus:ring-1 focus:ring-[#22C55E]";
+const labelClass = "mb-1.5 block text-sm font-semibold text-muted-foreground";
 
 export default function AccountSecurity() {
   const [showPasswordForm, setShowPasswordForm] = useState(false);
@@ -38,6 +45,7 @@ export default function AccountSecurity() {
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const [loading, setLoading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -45,10 +53,6 @@ export default function AccountSecurity() {
     setMessage("");
     setError("");
   };
-
-  /* -----------------------------
-      Change Password
-  ----------------------------- */
 
   const handleChangePassword = async () => {
     const user = auth.currentUser;
@@ -83,10 +87,7 @@ export default function AccountSecurity() {
     try {
       setLoading(true);
 
-      const credential = EmailAuthProvider.credential(
-        user.email,
-        currentPassword
-      );
+      const credential = EmailAuthProvider.credential(user.email, currentPassword);
 
       await reauthenticateWithCredential(user, credential);
       await updatePassword(user, newPassword);
@@ -96,7 +97,7 @@ export default function AccountSecurity() {
       setConfirmPassword("");
       setShowPasswordForm(false);
 
-      setMessage("Password changed successfully.");
+      setMessage("Password changed.");
     } catch (err: any) {
       console.error("Failed to change password:", err);
 
@@ -112,10 +113,6 @@ export default function AccountSecurity() {
     }
   };
 
-  /* -----------------------------
-      Logout
-  ----------------------------- */
-
   const handleLogout = async () => {
     clearMessages();
 
@@ -130,31 +127,11 @@ export default function AccountSecurity() {
     }
   };
 
-  /* -----------------------------
-      Delete Subcollection
-  ----------------------------- */
-
-  const deleteSubcollection = async (
-    uid: string,
-    collectionName: string
-  ) => {
-    const collectionRef = collection(
-      db,
-      "users",
-      uid,
-      collectionName
-    );
-
+  const deleteSubcollection = async (uid: string, collectionName: string) => {
+    const collectionRef = collection(db, "users", uid, collectionName);
     const snapshot = await getDocs(collectionRef);
-
-    await Promise.all(
-      snapshot.docs.map((document) => deleteDoc(document.ref))
-    );
+    await Promise.all(snapshot.docs.map((document) => deleteDoc(document.ref)));
   };
-
-  /* -----------------------------
-      Delete Account
-  ----------------------------- */
 
   const handleDeleteAccount = async () => {
     const user = auth.currentUser;
@@ -167,70 +144,66 @@ export default function AccountSecurity() {
     }
 
     const confirmed = window.confirm(
-      "Are you sure you want to permanently delete your account? Your profile, goals, training sessions, and calendar events will also be deleted. This action cannot be undone."
+      "Are you sure you want to permanently delete your account? Your profile and all training, recovery, goal and calendar data will also be deleted. This action cannot be undone."
     );
 
-    if (!confirmed) {
-      return;
-    }
+    if (!confirmed) return;
 
     try {
-      setLoading(true);
-
+      setDeleting(true);
       const uid = user.uid;
 
-      await deleteSubcollection(uid, "goals");
-      await deleteSubcollection(uid, "trainingSessions");
-      await deleteSubcollection(uid, "calendarEvents");
-      await deleteDoc(doc(db, "users", uid));
+      // BUG FIX: this used to delete the Firestore profile and data FIRST,
+      // then the Auth account last. If deleteUser failed (Firebase
+      // requires a recent sign-in for this, and throws
+      // "auth/requires-recent-login" otherwise), the person was left with
+      // a broken account: the Auth login still existed, but their
+      // Firestore profile was already gone — and logging back in always
+      // signs out anyone with no profile, so there was no way to retry.
+      // Deleting the Auth account FIRST means if this step fails, nothing
+      // else has been touched yet, and the person can simply sign in again
+      // and retry.
       await deleteUser(user);
+
+      await Promise.all(
+        ATHLETE_SUBCOLLECTIONS.map((name) => deleteSubcollection(uid, name))
+      );
+      await deleteDoc(doc(db, "users", uid));
     } catch (err: any) {
       console.error("Failed to delete account:", err);
 
       if (err.code === "auth/requires-recent-login") {
-        setError(
-          "For security, please log in again before deleting your account."
-        );
+        setError("For security, please log out, log in again, and then delete your account.");
       } else {
         setError("Unable to delete your account. Please try again.");
       }
     } finally {
-      setLoading(false);
+      setDeleting(false);
     }
   };
 
   return (
     <section>
-      <SectionHeading
-        title="Account & Security"
-        subtitle="Manage your password and account security"
-      />
+      <SectionHeading title="Account and security" subtitle="Manage your password and account security" />
 
-      <DashboardCard className="relative mt-6 overflow-hidden border-border bg-card shadow-xs transition-colors">
-        {/* Top Accent Strip (Shield/Security Domain) */}
-        <div
-          className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-blue-600 via-indigo-500 to-sky-400"
-          aria-hidden="true"
-        />
-
-        {/* Feedback Messages */}
+      <DashboardCard accent="emerald" className="mt-6">
         {message && (
-          <div className="mb-6 flex items-start gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-600 dark:text-emerald-400">
+          <div className="mb-5 flex items-start gap-3 border border-[#22C55E]/30 bg-[#22C55E]/10 px-4 py-3 text-sm text-emerald-700 dark:text-[#22C55E]">
             <CheckCircle2 className="mt-0.5 shrink-0" size={16} />
             <span>{message}</span>
           </div>
         )}
 
         {error && (
-          <div className="mb-6 flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div className="mb-5 flex items-start gap-3 border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-400">
             <AlertCircle className="mt-0.5 shrink-0" size={16} />
             <span>{error}</span>
           </div>
         )}
 
         <div className="space-y-4">
-          {/* Change Password Card & Form */}
-          <div className="overflow-hidden rounded-2xl border border-border/70 bg-muted/20 transition-colors">
+          {/* Change password */}
+          <div className="border border-border bg-muted/10">
             <button
               type="button"
               disabled={loading}
@@ -238,186 +211,137 @@ export default function AccountSecurity() {
                 clearMessages();
                 setShowPasswordForm((current) => !current);
               }}
-              className="group flex w-full items-center gap-4 p-5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex w-full items-center gap-4 p-5 text-left transition hover:bg-muted/30 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary transition-transform duration-200 group-hover:scale-105">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#22C55E]/30 bg-[#22C55E]/10 text-[#22C55E]">
                 <KeyRound size={20} />
               </div>
 
               <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
-                  Change Password
-                </h3>
-                <p className="mt-0.5 text-xs text-muted-foreground leading-relaxed sm:text-sm">
-                  Update your account password regularly to keep your credentials secure.
+                <h3 className="text-base font-bold text-foreground">Change password</h3>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Update your password regularly to keep your account secure.
                 </p>
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-primary">
-                  {showPasswordForm ? "Close" : "Change"}
-                </span>
+                <span className="text-xs font-bold text-[#22C55E]">{showPasswordForm ? "Close" : "Change"}</span>
                 <ChevronDown
                   size={16}
-                  className={`text-muted-foreground transition-transform duration-200 ${
-                    showPasswordForm ? "rotate-180 text-primary" : ""
-                  }`}
+                  className={`text-muted-foreground transition-transform ${showPasswordForm ? "rotate-180" : ""}`}
                 />
               </div>
             </button>
 
-            {/* Password Form Drawer */}
             {showPasswordForm && (
-              <div className="border-t border-border/60 bg-card p-5 sm:p-6">
-                <div className="mb-5 flex items-center justify-between">
-                  <div>
-                    <h4 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
-                      Update Password
-                    </h4>
-                    <p className="text-xs text-muted-foreground">
-                      Enter your current password along with your new credentials.
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowPasswordForm(false)}
-                    className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <X size={16} />
-                  </button>
+              <div className="border-t border-border p-5">
+                <div className="mb-4">
+                  <h4 className="text-sm font-bold text-foreground">Update password</h4>
+                  <p className="text-sm text-muted-foreground">Enter your current password and a new one.</p>
                 </div>
 
                 <div className="space-y-4">
-                  {/* Current Password */}
-                  <div className="space-y-2">
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Current Password
-                    </label>
+                  <div>
+                    <label className={labelClass}>Current password</label>
                     <input
                       type="password"
                       value={currentPassword}
                       onChange={(e) => setCurrentPassword(e.target.value)}
                       placeholder="Enter current password"
-                      className="w-full rounded-xl border border-border bg-muted/40 px-4 py-2.5 text-sm text-foreground outline-none transition-all placeholder:text-muted-foreground/50 hover:bg-muted/60 focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/20"
+                      className={inputClass}
                     />
                   </div>
 
-                  {/* New Password */}
-                  <div className="space-y-2">
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      New Password
-                    </label>
+                  <div>
+                    <label className={labelClass}>New password</label>
                     <input
                       type="password"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Enter new password (min. 6 characters)"
-                      className="w-full rounded-xl border border-border bg-muted/40 px-4 py-2.5 text-sm text-foreground outline-none transition-all placeholder:text-muted-foreground/50 hover:bg-muted/60 focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/20"
+                      placeholder="At least 6 characters"
+                      className={inputClass}
                     />
                   </div>
 
-                  {/* Confirm Password */}
-                  <div className="space-y-2">
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      Confirm New Password
-                    </label>
+                  <div>
+                    <label className={labelClass}>Confirm new password</label>
                     <input
                       type="password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Confirm new password"
-                      className="w-full rounded-xl border border-border bg-muted/40 px-4 py-2.5 text-sm text-foreground outline-none transition-all placeholder:text-muted-foreground/50 hover:bg-muted/60 focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/20"
+                      className={inputClass}
                     />
                   </div>
 
-                  <div className="flex justify-end pt-2">
-                    <button
-                      type="button"
-                      onClick={handleChangePassword}
-                      disabled={loading}
-                      className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-xs transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
+                  <div className="flex justify-end pt-1">
+                    <Button variant="primary" size="sm" onClick={handleChangePassword} disabled={loading}>
                       {loading ? (
                         <>
                           <Loader2 size={16} className="animate-spin" />
                           <span>Updating...</span>
                         </>
                       ) : (
-                        <span>Update Password</span>
+                        <span>Update password</span>
                       )}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </div>
             )}
           </div>
 
-          {/* Account Protection Status Tile */}
-          <div className="flex items-center gap-4 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-5 transition-colors">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+          {/* Protection status */}
+          <div className="flex items-center gap-4 border border-[#22C55E]/30 bg-[#22C55E]/5 p-5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-[#22C55E]/30 bg-[#22C55E]/10 text-[#22C55E]">
               <ShieldCheck size={20} />
             </div>
-
             <div className="min-w-0 flex-1">
-              <h3 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
-                Account Protection
-              </h3>
-              <p className="mt-0.5 text-xs text-muted-foreground leading-relaxed sm:text-sm">
-                Your account security is actively verified and protected by Firebase Auth.
-              </p>
+              <h3 className="text-base font-bold text-foreground">Account protection</h3>
+              <p className="mt-0.5 text-sm text-muted-foreground">Your account is secured by Firebase Authentication.</p>
             </div>
-
-            <span className="inline-flex items-center rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+            <span className="inline-flex items-center border border-[#22C55E]/30 bg-[#22C55E]/10 px-2.5 py-1 text-xs font-bold text-[#22C55E]">
               Protected
             </span>
           </div>
 
-          {/* Logout Action */}
+          {/* Log out */}
           <button
             type="button"
             disabled={loading}
             onClick={handleLogout}
-            className="group flex w-full items-center gap-4 rounded-2xl border border-border/70 bg-muted/20 p-5 text-left transition-all hover:border-border hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex w-full items-center gap-4 border border-border bg-muted/10 p-5 text-left transition hover:bg-muted/30 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-muted/60 text-muted-foreground transition-transform duration-200 group-hover:scale-105 group-hover:text-foreground">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-border bg-muted/40 text-muted-foreground">
               <LogOut size={20} />
             </div>
-
             <div className="min-w-0 flex-1">
-              <h3 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
-                Log Out
-              </h3>
-              <p className="mt-0.5 text-xs text-muted-foreground leading-relaxed sm:text-sm">
-                Sign out of your active AthletiCore session.
-              </p>
+              <h3 className="text-base font-bold text-foreground">Log out</h3>
+              <p className="mt-0.5 text-sm text-muted-foreground">Sign out of your account on this device.</p>
             </div>
           </button>
 
-          {/* Danger Zone: Delete Account */}
-          <div className="border-t border-destructive/20 pt-6">
-            <div className="mb-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-destructive">
-                Danger Zone
-              </p>
-            </div>
+          {/* Danger zone */}
+          <div className="border-t border-rose-500/30 pt-6">
+            <p className="mb-3 text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+              Danger zone
+            </p>
 
             <button
               type="button"
-              disabled={loading}
+              disabled={deleting}
               onClick={handleDeleteAccount}
-              className="group flex w-full items-center gap-4 rounded-2xl border border-destructive/30 bg-destructive/5 p-5 text-left transition-all hover:border-destructive/50 hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/40 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex w-full items-center gap-4 border border-rose-500/30 bg-rose-500/5 p-5 text-left transition hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-destructive/20 bg-destructive/10 text-destructive transition-transform duration-200 group-hover:scale-105">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
                 <Trash2 size={20} />
               </div>
-
               <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-semibold tracking-tight text-destructive sm:text-base">
-                  {loading ? "Processing..." : "Delete Account"}
+                <h3 className="text-base font-bold text-rose-700 dark:text-rose-400">
+                  {deleting ? "Deleting..." : "Delete account"}
                 </h3>
-                <p className="mt-0.5 text-xs text-muted-foreground leading-relaxed sm:text-sm">
-                  Permanently delete your AthletiCore account, analytics, goals, and training records.
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Permanently delete your account and all your data.
                 </p>
               </div>
             </button>
