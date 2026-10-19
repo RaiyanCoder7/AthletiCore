@@ -11,7 +11,6 @@ import {
   where,
   onSnapshot,
   serverTimestamp,
-  arrayUnion,
   arrayRemove,
   writeBatch,
 } from "firebase/firestore";
@@ -60,6 +59,12 @@ export interface DetailedTeamProfile {
   logoUrl?: string;
   description?: string;
   homeGround: string;
+  /** NOT currently populated by createTeamSquad (see coach.ts) — nothing
+   *  calls assignTeamCoach() in the actual team-creation path, so these two
+   *  fields are effectively dead for any team created today. Don't trust
+   *  headCoachName for display; the viewing coach's own profile name is a
+   *  safe stand-in, since the rules guarantee only the real owning coach
+   *  can load this profile at all. */
   headCoachId?: string;
   headCoachName?: string;
   athleteIds: string[];
@@ -172,12 +177,24 @@ export async function deleteTeamSquad(teamId: string) {
   const teamSnap = await getDoc(teamRef);
 
   if (teamSnap.exists()) {
-    const athleteIds: string[] = teamSnap.data().athleteIds || [];
+    const teamData = teamSnap.data();
+    const athleteIds: string[] = teamData.athleteIds || [];
+    const coachId: string | undefined = teamData.coachId;
+
     const batch = writeBatch(db);
 
     athleteIds.forEach((uid) => {
       const athleteRef = doc(db, "users", uid);
-      batch.update(athleteRef, { teamId: null, teamName: null });
+      // BUG FIX: this used to only clear teamId/teamName, never coachIds —
+      // every athlete on a deleted team was left permanently listing a
+      // coach they no longer had a team with. Now matches exactly what the
+      // coachRemovingAthlete security rule expects, so this stays
+      // consistent with the single-athlete removal path below.
+      batch.update(athleteRef, {
+        teamId: null,
+        teamName: null,
+        ...(coachId ? { coachIds: arrayRemove(coachId) } : {}),
+      });
     });
 
     batch.delete(teamRef);
@@ -198,12 +215,32 @@ export async function getTeamsByDivision(division: string): Promise<DetailedTeam
   }));
 }
 
+/**
+ * Add or remove an athlete from a team's roster.
+ *
+ * "remove" is a normal coach action and works as written below.
+ *
+ * "add" is deliberately NOT supported here, and never was really — the
+ * Firestore rules only ever allowed an athlete's own coachIds/teamId/
+ * teamName to be set by the athlete themselves (via the invite-code join
+ * flow) or by a trusted backend, never by a coach writing directly onto
+ * someone else's profile. A coach-initiated "add" was always rejected by
+ * the rules; this just fails fast with a clear message instead of
+ * attempting a write that was never going to succeed. Use the team's
+ * invite code (see createTeamSquad / generateTeamCode in coach.ts) and
+ * have the athlete join themselves instead.
+ */
 export async function updateTeamRoster(
   teamId: string,
-  teamName: string,
   athleteId: string,
   action: "add" | "remove"
 ) {
+  if (action === "add") {
+    throw new Error(
+      "Athletes can only join a team themselves, using the team's invite code. Share the code instead of adding them directly."
+    );
+  }
+
   const teamRef = doc(db, "teams", teamId);
   const userRef = doc(db, "users", athleteId);
   const batch = writeBatch(db);
@@ -215,21 +252,12 @@ export async function updateTeamRoster(
   const coachId = teamData.coachId;
   if (!coachId) throw new Error("Team is missing its coach assignment.");
 
-  if (action === "add") {
-    batch.update(teamRef, { athleteIds: arrayUnion(athleteId) });
-    batch.update(userRef, {
-      teamId,
-      teamName,
-      coachIds: arrayUnion(coachId),
-    });
-  } else {
-    batch.update(teamRef, { athleteIds: arrayRemove(athleteId) });
-    batch.update(userRef, {
-      teamId: null,
-      teamName: null,
-      coachIds: arrayRemove(coachId),
-    });
-  }
+  batch.update(teamRef, { athleteIds: arrayRemove(athleteId) });
+  batch.update(userRef, {
+    teamId: null,
+    teamName: null,
+    coachIds: arrayRemove(coachId),
+  });
 
   await batch.commit();
 }
@@ -322,7 +350,6 @@ export async function recordMatchResult(
 
   const batch = writeBatch(db);
 
-  // 1. Update match fixture state
   batch.update(matchRef, {
     status: "Completed",
     score: {
@@ -334,7 +361,6 @@ export async function recordMatchResult(
     updatedAt: serverTimestamp(),
   });
 
-  // 2. Roll up updated statistics to team profile
   batch.update(teamRef, {
     stats: {
       ...currentStats,

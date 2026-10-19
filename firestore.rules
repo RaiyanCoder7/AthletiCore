@@ -81,6 +81,26 @@ service cloud.firestore {
         && !priorData.get('athleteIds', []).hasAny([request.auth.uid]);
     }
 
+    // A connected coach may remove an athlete from their roster — clearing
+    // teamId/teamName and their own entry in coachIds, nothing else. This is
+    // intentionally one-directional: a coach can cut a player (revoking
+    // their own access), but can never ADD themselves this way — that stays
+    // athlete-initiated via joiningTeam() above, by design. Requires the
+    // coach to actually own the team currently on the athlete's profile, so
+    // a coach can't clear a team association that belongs to a different
+    // coach (possible if an athlete is ever connected to more than one).
+    function coachRemovingAthlete(userId, data, priorData) {
+      return isConnectedCoach(userId)
+        && data.role == priorData.role
+        && data.email == priorData.email
+        && data.diff(priorData).affectedKeys().hasOnly(['teamId', 'teamName', 'coachIds'])
+        && priorData.get('teamId', null) != null
+        && ownsTeam(priorData.teamId)
+        && data.get('teamId', null) == null
+        && data.get('teamName', null) == null
+        && data.coachIds == priorData.coachIds.removeAll([request.auth.uid]);
+    }
+
     function joiningTeam(userId, data, priorData) {
       return isOwner(userId)
         && data.role == priorData.role
@@ -135,6 +155,10 @@ service cloud.firestore {
       // Team self-join by invite code (see joiningTeam() above for what
       // this does and does not verify).
       allow update: if joiningTeam(userId, request.resource.data, resource.data);
+
+      // Coach removing an athlete from their roster (see
+      // coachRemovingAthlete() above).
+      allow update: if coachRemovingAthlete(userId, request.resource.data, resource.data);
 
       // A connected coach may only update coach-owned operational
       // fields on an athlete profile.
@@ -263,6 +287,18 @@ service cloud.firestore {
           isAthlete()
           && resource.data.athleteIds.hasAny([request.auth.uid])
         );
+
+      // BUG FIX: when the open `list` rule was replaced by the teamCodes
+      // lookup system (so teams could no longer be browsed/enumerated by
+      // anyone), no scoped list rule was added back — leaving coaches with
+      // no way to query their OWN teams (subscribeToTeams in coach.ts,
+      // used by every coach page). This only allows a coach to list teams
+      // where they are the owning coach; it still can't be used to browse
+      // any other coach's teams, since Firestore only returns a document
+      // from a query if it already matches the query's own filter, and the
+      // rule then separately re-checks that filtered coachId against the
+      // caller's own uid.
+      allow list: if isCoach() && resource.data.coachId == request.auth.uid;
 
       allow create: if isCoach()
         && request.resource.data.coachId == request.auth.uid;

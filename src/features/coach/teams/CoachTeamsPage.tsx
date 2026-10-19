@@ -1,9 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Shield,
   Plus,
-  Calendar,
   MapPin,
   ArrowRight,
   X,
@@ -19,12 +18,17 @@ import DashboardCard from "@/components/ui/DashboardCard";
 import StatBar from "@/components/ui/StatBar";
 import Button from "@/components/ui/Button";
 
-import { subscribeToTeams, createTeamSquad } from "@/services/firebase/coach";
-import type { TeamSquadDoc } from "@/services/firebase/coach";
+import {
+  subscribeToTeams,
+  subscribeToAthletes,
+  createTeamSquad,
+} from "@/services/firebase/coach";
+import type { TeamSquadDoc, CoachAthlete } from "@/services/firebase/coach";
 
 export default function CoachTeamsPage() {
   const navigate = useNavigate();
   const [teams, setTeams] = useState<TeamSquadDoc[]>([]);
+  const [athletes, setAthletes] = useState<CoachAthlete[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -32,16 +36,48 @@ export default function CoachTeamsPage() {
 
   const [teamName, setTeamName] = useState("");
   const [division, setDivision] = useState("");
-  const [formation, setFormation] = useState("4-3-3 Holding");
+  const [formation, setFormation] = useState("4-3-3");
   const [homeGround, setHomeGround] = useState("");
 
   useEffect(() => {
-    const unsub = subscribeToTeams((data) => {
+    const unsubTeams = subscribeToTeams((data) => {
       setTeams(data);
       setLoading(false);
     });
-    return () => unsub();
+    const unsubAthletes = subscribeToAthletes((data) => setAthletes(data));
+    return () => {
+      unsubTeams();
+      unsubAthletes();
+    };
   }, []);
+
+  // BUG FIX: every team used to show a hardcoded 85% "Squad Readiness"
+  // from the moment it was created — before a single athlete had even
+  // joined, let alone been assessed. That stored field was also never
+  // updated by anything afterward, so it would have stayed at a fake 85%
+  // forever. This computes a real value per team, live, from the roster's
+  // actual recorded fitness scores — and is honest when there's no data.
+  const readinessByTeam = useMemo(() => {
+    const map = new Map<string, { value: number | null; assessedCount: number; rosterSize: number }>();
+
+    teams.forEach((team) => {
+      const roster = athletes.filter(
+        (a) => a.teamId === team.id || a.teamName === team.name
+      );
+      const assessed = roster.filter((a) => a.status !== "Not Assessed");
+
+      map.set(team.id || team.name, {
+        value:
+          assessed.length > 0
+            ? Math.round(assessed.reduce((acc, a) => acc + a.fitnessScore, 0) / assessed.length)
+            : null,
+        assessedCount: assessed.length,
+        rosterSize: roster.length,
+      });
+    });
+
+    return map;
+  }, [teams, athletes]);
 
   const handleCopyCode = (code: string) => {
     navigator.clipboard.writeText(code);
@@ -57,17 +93,14 @@ export default function CoachTeamsPage() {
     try {
       await createTeamSquad({
         name: teamName.trim(),
-        division: division.trim() || "Regional League",
+        division: division.trim() || "Not set",
         athleteCount: 0,
-        avgReadiness: 85,
+        // Unused for display — readiness is computed live above from real
+        // roster data instead. Kept at 0 only to satisfy the stored field.
+        avgReadiness: 0,
         formation,
-        homeGround: homeGround.trim() || "Pitch A - Main Stadium",
+        homeGround: homeGround.trim() || "Not set",
         athleteIds: [],
-        nextFixture: {
-          opponent: "TBD",
-          date: "Upcoming Schedule Pending",
-          competition: "League Matchday",
-        },
       });
 
       setTeamName("");
@@ -86,10 +119,10 @@ export default function CoachTeamsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Squads & Tactical Groups
+            Teams
           </h1>
           <p className="text-xs text-muted-foreground sm:text-sm">
-            Live squad rosters, tactical shapes, and matchday readiness.
+            Your teams and their invite codes.
           </p>
         </div>
 
@@ -100,29 +133,30 @@ export default function CoachTeamsPage() {
           className="gap-1.5 self-start sm:self-auto"
         >
           <Plus size={15} />
-          <span>Create Squad</span>
+          <span>Create team</span>
         </Button>
       </div>
 
       {loading ? (
         <div className="flex h-64 items-center justify-center text-xs text-muted-foreground animate-pulse">
-          Connecting to squad database...
+          Loading teams...
         </div>
       ) : teams.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border/80 p-12 text-center">
           <Shield size={32} className="mx-auto text-muted-foreground mb-3" />
-          <h3 className="text-sm font-semibold text-foreground">No Squads Registered Yet</h3>
+          <h3 className="text-sm font-semibold text-foreground">No teams yet</h3>
           <p className="text-xs text-muted-foreground mt-1">
-            Create your first squad to generate invite codes and link athletes.
+            Create your first team to get an invite code and start adding athletes.
           </p>
           <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)} className="mt-4">
-            + Create First Squad
+            Create team
           </Button>
         </div>
       ) : (
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {teams.map((team) => {
             const squadSize = team.athleteIds ? team.athleteIds.length : team.athleteCount;
+            const readiness = readinessByTeam.get(team.id || team.name);
 
             return (
               <DashboardCard
@@ -144,7 +178,7 @@ export default function CoachTeamsPage() {
                     </div>
 
                     <div className="rounded-xl border border-border/70 bg-card px-2.5 py-1 text-center font-mono">
-                      <span className="text-[10px] uppercase text-muted-foreground block">Squad</span>
+                      <span className="text-[10px] uppercase text-muted-foreground block">Roster</span>
                       <span className="text-sm font-bold text-foreground">{squadSize}</span>
                     </div>
                   </div>
@@ -155,7 +189,7 @@ export default function CoachTeamsPage() {
                       <div className="flex items-center gap-1.5">
                         <Key size={13} className="text-primary" />
                         <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                          Invite Code:
+                          Invite code:
                         </span>
                         <span className="font-mono text-xs font-bold text-primary tracking-widest">
                           {team.inviteCode}
@@ -184,12 +218,12 @@ export default function CoachTeamsPage() {
 
                   <div className="mt-4 space-y-2.5 text-xs">
                     <div className="flex items-center justify-between text-muted-foreground">
-                      <span>Tactical Shape</span>
+                      <span>Formation</span>
                       <span className="font-mono font-semibold text-foreground">{team.formation}</span>
                     </div>
 
                     <div className="flex items-center justify-between text-muted-foreground">
-                      <span>Facility</span>
+                      <span>Home ground</span>
                       <span className="font-semibold text-foreground flex items-center gap-1">
                         <MapPin size={11} className="text-primary" />
                         {team.homeGround}
@@ -198,26 +232,27 @@ export default function CoachTeamsPage() {
 
                     <div className="pt-2">
                       <div className="flex items-center justify-between text-muted-foreground mb-1">
-                        <span>Squad Readiness</span>
-                        <span className="font-mono font-bold text-foreground">{team.avgReadiness}%</span>
+                        <span>Readiness</span>
+                        <span className="font-mono font-bold text-foreground">
+                          {readiness?.value !== null && readiness?.value !== undefined
+                            ? `${readiness.value}%`
+                            : "No data yet"}
+                        </span>
                       </div>
-                      <StatBar
-                        percent={team.avgReadiness}
-                        className={team.avgReadiness >= 80 ? "bg-emerald-500" : "bg-amber-500"}
-                      />
+                      {readiness?.value !== null && readiness?.value !== undefined ? (
+                        <StatBar
+                          percent={readiness.value}
+                          className={readiness.value >= 80 ? "bg-emerald-500" : "bg-amber-500"}
+                        />
+                      ) : (
+                        <p className="text-[11px] text-muted-foreground">
+                          {readiness?.rosterSize
+                            ? `${readiness.rosterSize} on roster, none assessed yet`
+                            : "No athletes on roster yet"}
+                        </p>
+                      )}
                     </div>
                   </div>
-
-                  {team.nextFixture && (
-                    <div className="mt-5 rounded-xl border border-border/60 bg-muted/20 p-3">
-                      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase font-bold text-muted-foreground">
-                        <Calendar size={12} className="text-primary" />
-                        <span>{team.nextFixture.competition}</span>
-                      </div>
-                      <p className="mt-1 font-semibold text-xs text-foreground">vs {team.nextFixture.opponent}</p>
-                      <p className="font-mono text-[11px] text-muted-foreground">{team.nextFixture.date}</p>
-                    </div>
-                  )}
                 </div>
 
                 <div className="mt-6 pt-4 border-t border-border/60 flex items-center justify-between gap-2">
@@ -228,7 +263,7 @@ export default function CoachTeamsPage() {
                     className="gap-1.5 text-xs flex-1 justify-center"
                   >
                     <LayoutDashboard size={13} />
-                    <span>Squad Hub</span>
+                    <span>Open team</span>
                     <ArrowRight size={13} />
                   </Button>
 
@@ -238,7 +273,7 @@ export default function CoachTeamsPage() {
                     onClick={() => navigate("/coach/training")}
                     className="text-xs"
                   >
-                    Drills
+                    Sessions
                   </Button>
                 </div>
               </DashboardCard>
@@ -252,7 +287,7 @@ export default function CoachTeamsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl border border-border/80 bg-card p-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-border/60 pb-3">
-              <h3 className="text-base font-bold text-foreground">Register Squad</h3>
+              <h3 className="text-base font-bold text-foreground">Create team</h3>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
@@ -265,7 +300,7 @@ export default function CoachTeamsPage() {
             <form onSubmit={handleCreateTeam} className="mt-4 space-y-4">
               <div>
                 <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">
-                  Squad Name
+                  Team name
                 </label>
                 <input
                   type="text"
@@ -279,7 +314,7 @@ export default function CoachTeamsPage() {
 
               <div>
                 <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">
-                  Division / Level
+                  Division or level
                 </label>
                 <input
                   type="text"
@@ -300,16 +335,16 @@ export default function CoachTeamsPage() {
                     onChange={(e) => setFormation(e.target.value)}
                     className="w-full rounded-xl border border-border/80 bg-muted/20 px-3 py-2 text-xs text-foreground focus:outline-none"
                   >
-                    <option value="4-3-3 Holding">4-3-3 Holding</option>
-                    <option value="4-2-3-1 Wide">4-2-3-1 Wide</option>
-                    <option value="3-5-2 Attacking">3-5-2 Attacking</option>
-                    <option value="4-4-2 Flat">4-4-2 Flat</option>
+                    <option value="4-3-3">4-3-3</option>
+                    <option value="4-2-3-1">4-2-3-1</option>
+                    <option value="3-5-2">3-5-2</option>
+                    <option value="4-4-2">4-4-2</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">
-                    Home Pitch
+                    Home ground
                   </label>
                   <input
                     type="text"
@@ -326,7 +361,7 @@ export default function CoachTeamsPage() {
                   Cancel
                 </Button>
                 <Button type="submit" variant="primary" size="sm" disabled={isSubmitting}>
-                  {isSubmitting ? <Loader2 size={13} className="animate-spin" /> : "Save Squad"}
+                  {isSubmitting ? <Loader2 size={13} className="animate-spin" /> : "Create team"}
                 </Button>
               </div>
             </form>

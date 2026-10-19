@@ -22,14 +22,21 @@ export interface CoachAthlete {
   teamId?: string;
   teamName?: string;
   fitnessScore: number;
-  status: "Critical" | "Monitor" | "Optimal";
-  availability: "Available" | "Questionable" | "Out";
-  clearance?: "Full Clearance" | "Conditional" | "Sidelined";
+  /** "Not Assessed" means no fitness/readiness score has ever been
+   *  recorded — distinct from a genuinely low score. Never collapse this
+   *  into "Critical" (false alarm) or "Optimal" (false all-clear): both
+   *  previously happened, inconsistently, in different parts of this file. */
+  status: "Critical" | "Monitor" | "Optimal" | "Not Assessed";
+  availability: "Available" | "Questionable" | "Out" | "Unknown";
+  clearance?: "Full Clearance" | "Conditional" | "Sidelined" | "Not Assessed";
   age?: number;
   height?: string | number;
   weight?: string | number;
   restingHR?: string | number;
   maxVelocity?: string | number;
+  /** Undefined means no performance test has ever been recorded for this
+   *  athlete — render as "Not assessed", never as zeros (zeros look like a
+   *  real, very low score, not an absence of data). */
   metrics?: {
     speed: number;
     strength: number;
@@ -48,7 +55,15 @@ export interface CoachAthlete {
 export interface CoachTrainingDoc {
   id?: string;
   title: string;
+  /** Display name of the team, e.g. "First Team". Kept for display only. */
   squad: string;
+  /** The team's real document ID. BUG FIX: this field did not exist before,
+   *  so every session was created with no teamId at all. The Firestore
+   *  rule that lets an athlete read a session depends entirely on this
+   *  field matching a team they belong to — without it, every session a
+   *  coach created was invisible to every athlete, permanently, with no
+   *  error shown anywhere. See createTrainingSessionDoc below. */
+  teamId?: string;
   focus: "Conditioning" | "Tactical" | "Recovery" | "Strength";
   intensity: "High" | "Moderate" | "Low";
   date: string;
@@ -128,10 +143,21 @@ export function subscribeToAthletes(
     (snap) => {
       const athletes: CoachAthlete[] = snap.docs.map((docSnap) => {
         const d = docSnap.data();
-        const fitnessScore = Number(d.fitnessScore ?? d.readinessScore ?? 0);
-        let status: "Critical" | "Monitor" | "Optimal" = "Optimal";
-        if (fitnessScore < 65) status = "Critical";
-        else if (fitnessScore < 75) status = "Monitor";
+
+        // BUG FIX: a missing fitness/readiness score used to default to 0,
+        // which is below the "Critical" threshold — every athlete who had
+        // simply never been assessed was shown as a medical emergency on
+        // the dashboard and triage table. Now "no data" is its own honest
+        // state, computed before any threshold check runs.
+        const hasFitnessData = d.fitnessScore != null || d.readinessScore != null;
+        const fitnessScore = hasFitnessData ? Number(d.fitnessScore ?? d.readinessScore) : 0;
+
+        let computedStatus: "Critical" | "Monitor" | "Optimal" | "Not Assessed" = "Not Assessed";
+        if (hasFitnessData) {
+          if (fitnessScore < 65) computedStatus = "Critical";
+          else if (fitnessScore < 75) computedStatus = "Monitor";
+          else computedStatus = "Optimal";
+        }
 
         return {
           id: docSnap.id,
@@ -142,32 +168,38 @@ export function subscribeToAthletes(
           teamId: d.teamId,
           teamName: d.teamName,
           fitnessScore,
-          status: d.status || status,
+          status: d.status || computedStatus,
           clearance:
             d.clearance ||
-            (status === "Critical"
+            (computedStatus === "Critical"
               ? "Sidelined"
-              : status === "Monitor"
+              : computedStatus === "Monitor"
               ? "Conditional"
+              : computedStatus === "Not Assessed"
+              ? "Not Assessed"
               : "Full Clearance"),
           availability:
             d.availability ||
-            (status === "Critical"
+            (computedStatus === "Critical"
               ? "Out"
-              : status === "Monitor"
+              : computedStatus === "Monitor"
               ? "Questionable"
+              : computedStatus === "Not Assessed"
+              ? "Unknown"
               : "Available"),
           age: d.age,
           height: d.height != null ? `${d.height} cm` : undefined,
           weight: d.weight != null ? `${d.weight} kg` : undefined,
           restingHR: d.restingHR != null ? `${d.restingHR} bpm` : undefined,
           maxVelocity: d.maxVelocity != null ? `${d.maxVelocity} km/h` : undefined,
-          metrics: {
-            speed: Number(d.metrics?.speed ?? 0),
-            strength: Number(d.metrics?.strength ?? 0),
-            endurance: Number(d.metrics?.endurance ?? 0),
-            agility: Number(d.metrics?.agility ?? 0),
-          },
+          metrics: d.metrics
+            ? {
+                speed: Number(d.metrics.speed ?? 0),
+                strength: Number(d.metrics.strength ?? 0),
+                endurance: Number(d.metrics.endurance ?? 0),
+                agility: Number(d.metrics.agility ?? 0),
+              }
+            : undefined,
           notes: d.notes || [],
           lastActive: d.lastActive,
         };
@@ -191,10 +223,22 @@ export async function getCoachAthleteDetail(
   const snap = await getDoc(doc(db, "users", athleteId));
   if (!snap.exists()) return null;
   const d = snap.data();
-  const fitnessScore = d.fitnessScore ?? d.readinessScore ?? 85;
-  let status: "Critical" | "Monitor" | "Optimal" = "Optimal";
-  if (fitnessScore < 65) status = "Critical";
-  else if (fitnessScore < 75) status = "Monitor";
+
+  // BUG FIX: this used to default a missing score to 85 ("Optimal"), while
+  // subscribeToAthletes (the roster list) defaulted the SAME kind of
+  // missing data to 0 ("Critical"). The same unassessed athlete could show
+  // as a medical emergency in the roster and perfectly fine on their own
+  // page. Both now agree on an honest "Not Assessed" state — see that
+  // function for the matching logic.
+  const hasFitnessData = d.fitnessScore != null || d.readinessScore != null;
+  const fitnessScore = hasFitnessData ? Number(d.fitnessScore ?? d.readinessScore) : 0;
+
+  let computedStatus: "Critical" | "Monitor" | "Optimal" | "Not Assessed" = "Not Assessed";
+  if (hasFitnessData) {
+    if (fitnessScore < 65) computedStatus = "Critical";
+    else if (fitnessScore < 75) computedStatus = "Monitor";
+    else computedStatus = "Optimal";
+  }
 
   return {
     id: snap.id,
@@ -205,22 +249,46 @@ export async function getCoachAthleteDetail(
     teamId: d.teamId,
     teamName: d.teamName,
     fitnessScore,
-    status: d.status || status,
-    clearance: d.clearance || "Full Clearance",
-    availability: d.availability || "Available",
-    age: d.age || 20,
-    height: d.height ? `${d.height} cm` : "178 cm",
-    weight: d.weight ? `${d.weight} kg` : "72 kg",
-    restingHR: d.restingHR ? `${d.restingHR} bpm` : "54 bpm",
-    maxVelocity: d.maxVelocity ? `${d.maxVelocity} km/h` : "32.4 km/h",
-    metrics: {
-      speed: d.metrics?.speed ?? 88,
-      strength: d.metrics?.strength ?? 82,
-      endurance: d.metrics?.endurance ?? 85,
-      agility: d.metrics?.agility ?? 90,
-    },
+    status: d.status || computedStatus,
+    clearance:
+      d.clearance ||
+      (computedStatus === "Critical"
+        ? "Sidelined"
+        : computedStatus === "Monitor"
+        ? "Conditional"
+        : computedStatus === "Not Assessed"
+        ? "Not Assessed"
+        : "Full Clearance"),
+    availability:
+      d.availability ||
+      (computedStatus === "Critical"
+        ? "Out"
+        : computedStatus === "Monitor"
+        ? "Questionable"
+        : computedStatus === "Not Assessed"
+        ? "Unknown"
+        : "Available"),
+    // No fabricated defaults: these used to fill in specific, realistic-
+    // looking numbers (178cm, 72kg, 54bpm resting HR, 32.4km/h top speed,
+    // metrics in the 80s-90s) for athletes who had never actually been
+    // measured — a coach could easily mistake this for real data when
+    // making real training-load decisions. Undefined now means exactly
+    // what it says: not recorded yet.
+    age: d.age,
+    height: d.height != null ? `${d.height} cm` : undefined,
+    weight: d.weight != null ? `${d.weight} kg` : undefined,
+    restingHR: d.restingHR != null ? `${d.restingHR} bpm` : undefined,
+    maxVelocity: d.maxVelocity != null ? `${d.maxVelocity} km/h` : undefined,
+    metrics: d.metrics
+      ? {
+          speed: Number(d.metrics.speed ?? 0),
+          strength: Number(d.metrics.strength ?? 0),
+          endurance: Number(d.metrics.endurance ?? 0),
+          agility: Number(d.metrics.agility ?? 0),
+        }
+      : undefined,
     notes: d.notes || [],
-    lastActive: d.lastActive || "Active Today",
+    lastActive: d.lastActive,
   };
 }
 
@@ -566,6 +634,18 @@ export async function createTrainingSessionDoc(
 ) {
   const coachId = auth.currentUser?.uid;
   if (!coachId) throw new Error("You must be signed in as a coach.");
+
+  // teamId is what actually makes this session visible to athletes on
+  // that team (see the teamId comment on CoachTrainingDoc above). This is
+  // only a dev-time guard, not a security check — the real enforcement is
+  // in firestore.rules (teamIdOk), which rejects a teamId the coach
+  // doesn't own.
+  if (!session.teamId) {
+    console.warn(
+      "createTrainingSessionDoc: no teamId provided — this session will not be visible to any athlete."
+    );
+  }
+
   const docRef = await addDoc(collection(db, "training_sessions"), {
     ...session,
     coachId,

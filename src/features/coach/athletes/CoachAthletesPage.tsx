@@ -2,13 +2,13 @@ import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Search,
-  UserPlus,
+  Key,
   AlertTriangle,
   Activity,
   ChevronRight,
   ShieldAlert,
+  ShieldQuestion,
   Shield,
-  Key,
 } from "lucide-react";
 
 import PageContainer from "@/components/layout/PageContainer";
@@ -22,7 +22,7 @@ import {
   subscribeToTeams,
 } from "@/services/firebase/coach";
 import type { CoachAthlete, TeamSquadDoc } from "@/services/firebase/coach";
-import AddAthleteModal from "./AddAthleteModal";
+import ShareInviteCodeModal from "./ShareInviteCodeModal";
 
 export default function CoachAthletesPage() {
   const navigate = useNavigate();
@@ -33,7 +33,7 @@ export default function CoachAthletesPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
 
   useEffect(() => {
     const unsubAthletes = subscribeToAthletes((data) => {
@@ -55,22 +55,18 @@ export default function CoachAthletesPage() {
 
   const filteredAthletes = useMemo(() => {
     return athletes.filter((athlete) => {
-      // Squad filter match
       const matchesSquad =
         selectedTeamId === "ALL" ||
         athlete.teamId === selectedTeamId ||
         (activeSquad && athlete.teamName === activeSquad.name);
 
-      // Search match
       const matchesSearch =
         athlete.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
         (athlete.position || "").toLowerCase().includes(searchTerm.toLowerCase());
 
-      // Status match
       const matchesStatus =
         statusFilter === "ALL" || athlete.status.toUpperCase() === statusFilter;
 
-      // Pitch category match
       const matchesCategory =
         categoryFilter === "ALL" || athlete.category === categoryFilter;
 
@@ -83,36 +79,39 @@ export default function CoachAthletesPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Squad Roster & Readiness
+            Athletes
           </h1>
           <p className="text-xs text-muted-foreground sm:text-sm">
-            Live database records of rostered players and recovery telemetry.
+            Everyone connected to your teams.
           </p>
         </div>
 
+        {/* Replaces the old "+ Add Athlete" form, which collected a name
+            and email and reported success, but never actually added
+            anyone — there was no way to notify the athlete or for them to
+            accept. Athletes join themselves with a team's invite code. */}
         <Button
           variant="primary"
           size="sm"
-          onClick={() => setIsAddModalOpen(true)}
+          onClick={() => setIsShareModalOpen(true)}
           className="gap-1.5 self-start sm:self-auto"
         >
-          <UserPlus size={15} />
-          <span>+ Add Athlete</span>
+          <Key size={15} />
+          <span>Share invite code</span>
         </Button>
       </div>
 
       {/* Squad Selector, Search & Filters Bar */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-2.5 max-w-2xl">
-          {/* Squad Scope Switcher */}
-          <div className="relative min-w-[190px]">
+          <div className="relative min-w-47.5">
             <select
               value={selectedTeamId}
               onChange={(e) => setSelectedTeamId(e.target.value)}
-              aria-label="Filter by squad"
+              aria-label="Filter by team"
               className="w-full appearance-none rounded-xl border border-border/80 bg-card py-2 pl-9 pr-8 text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
             >
-              <option value="ALL">All Squads ({athletes.length})</option>
+              <option value="ALL">All teams ({athletes.length})</option>
               {teams.map((team) => (
                 <option key={team.id} value={team.id}>
                   {team.name}
@@ -125,7 +124,6 @@ export default function CoachAthletesPage() {
             />
           </div>
 
-          {/* Search Box */}
           <div className="relative flex-1">
             <Search
               size={15}
@@ -133,7 +131,7 @@ export default function CoachAthletesPage() {
             />
             <input
               type="text"
-              placeholder="Search by player name or pitch role..."
+              placeholder="Search by name or position..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full rounded-xl border border-border/80 bg-card py-2 pl-9 pr-4 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
@@ -141,10 +139,9 @@ export default function CoachAthletesPage() {
           </div>
         </div>
 
-        {/* Status & Positional Filter Toggles */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center rounded-xl border border-border/70 bg-card p-1 text-xs">
-            {["ALL", "CRITICAL", "MONITOR", "OPTIMAL"].map((status) => (
+            {["ALL", "CRITICAL", "MONITOR", "OPTIMAL", "NOT ASSESSED"].map((status) => (
               <button
                 key={status}
                 type="button"
@@ -182,8 +179,8 @@ export default function CoachAthletesPage() {
       {/* Roster Table */}
       <DashboardCard accent="emerald" hover={false}>
         <SectionHeading
-          title={activeSquad ? `${activeSquad.name} Roster` : "Squad Database"}
-          subtitle={`Showing ${filteredAthletes.length} of ${athletes.length} registered athletes`}
+          title={activeSquad ? `${activeSquad.name} roster` : "All athletes"}
+          subtitle={`Showing ${filteredAthletes.length} of ${athletes.length} athletes`}
         />
 
         <div className="mt-4 overflow-x-auto">
@@ -191,10 +188,10 @@ export default function CoachAthletesPage() {
             <thead>
               <tr className="border-b border-border/60 text-muted-foreground">
                 <th className="pb-3 font-semibold">Athlete</th>
-                <th className="pb-3 font-semibold">Role</th>
-                <th className="pb-3 font-semibold">Conditioning</th>
-                <th className="pb-3 font-semibold">Triage Flag</th>
-                <th className="pb-3 font-semibold">Pitch Status</th>
+                <th className="pb-3 font-semibold">Position</th>
+                <th className="pb-3 font-semibold">Readiness</th>
+                <th className="pb-3 font-semibold">Status</th>
+                <th className="pb-3 font-semibold">Availability</th>
                 <th className="pb-3 font-semibold text-right">Action</th>
               </tr>
             </thead>
@@ -202,7 +199,7 @@ export default function CoachAthletesPage() {
               {loading ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-muted-foreground animate-pulse">
-                    Connecting to Firestore roster records...
+                    Loading roster...
                   </td>
                 </tr>
               ) : filteredAthletes.length === 0 ? (
@@ -211,8 +208,8 @@ export default function CoachAthletesPage() {
                     <p className="text-sm font-semibold text-foreground">No athletes in this view</p>
                     <p className="text-xs text-muted-foreground mt-1">
                       {selectedTeamId !== "ALL" && activeSquad?.inviteCode
-                        ? `Share team invite code ${activeSquad.inviteCode} with athletes so they can link up.`
-                        : "No athlete records found matching your filters."}
+                        ? `Share team code ${activeSquad.inviteCode} with athletes so they can join.`
+                        : "No athletes match your filters."}
                     </p>
                     {selectedTeamId !== "ALL" && activeSquad?.inviteCode && (
                       <div className="mt-3 inline-flex items-center gap-2 rounded-lg border border-dashed border-primary/40 bg-primary/5 px-3 py-1.5 font-mono text-xs font-bold text-primary">
@@ -226,6 +223,7 @@ export default function CoachAthletesPage() {
                 filteredAthletes.map((athlete) => {
                   const isCritical = athlete.status === "Critical";
                   const isMonitor = athlete.status === "Monitor";
+                  const isNotAssessed = athlete.status === "Not Assessed";
 
                   return (
                     <tr
@@ -257,23 +255,27 @@ export default function CoachAthletesPage() {
                       </td>
 
                       <td className="py-3.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold font-mono">
-                            {athlete.fitnessScore}%
-                          </span>
-                          <div className="w-20">
-                            <StatBar
-                              percent={athlete.fitnessScore}
-                              className={
-                                isCritical
-                                  ? "bg-rose-500"
-                                  : isMonitor
-                                  ? "bg-amber-500"
-                                  : "bg-emerald-500"
-                              }
-                            />
+                        {isNotAssessed ? (
+                          <span className="text-muted-foreground italic">Not assessed</span>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold font-mono">
+                              {athlete.fitnessScore}%
+                            </span>
+                            <div className="w-20">
+                              <StatBar
+                                percent={athlete.fitnessScore}
+                                className={
+                                  isCritical
+                                    ? "bg-rose-500"
+                                    : isMonitor
+                                    ? "bg-amber-500"
+                                    : "bg-emerald-500"
+                                }
+                              />
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </td>
 
                       <td className="py-3.5">
@@ -283,6 +285,8 @@ export default function CoachAthletesPage() {
                               ? "border border-rose-500/20 bg-rose-500/10 text-rose-500"
                               : isMonitor
                               ? "border border-amber-500/20 bg-amber-500/10 text-amber-500"
+                              : isNotAssessed
+                              ? "border border-border/60 bg-muted/30 text-muted-foreground"
                               : "border border-emerald-500/20 bg-emerald-500/10 text-emerald-500"
                           }`}
                         >
@@ -290,6 +294,8 @@ export default function CoachAthletesPage() {
                             <ShieldAlert size={12} />
                           ) : isMonitor ? (
                             <AlertTriangle size={12} />
+                          ) : isNotAssessed ? (
+                            <ShieldQuestion size={12} />
                           ) : (
                             <Activity size={12} />
                           )}
@@ -304,6 +310,8 @@ export default function CoachAthletesPage() {
                               ? "text-emerald-500"
                               : athlete.availability === "Questionable"
                               ? "text-amber-500"
+                              : athlete.availability === "Unknown"
+                              ? "text-muted-foreground"
                               : "text-rose-500"
                           }`}
                         >
@@ -320,7 +328,7 @@ export default function CoachAthletesPage() {
                           }}
                           className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
                         >
-                          <span>Inspect</span>
+                          <span>View</span>
                           <ChevronRight size={13} />
                         </button>
                       </td>
@@ -333,10 +341,10 @@ export default function CoachAthletesPage() {
         </div>
       </DashboardCard>
 
-      {/* Add Athlete Modal */}
-      <AddAthleteModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
+      <ShareInviteCodeModal
+        isOpen={isShareModalOpen}
+        onClose={() => setIsShareModalOpen(false)}
+        teams={teams}
       />
     </PageContainer>
   );

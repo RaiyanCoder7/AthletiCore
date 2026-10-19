@@ -39,15 +39,16 @@ export default function CoachTrainingPage() {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
   const [activeFilter, setActiveFilter] = useState<string>("ALL");
   const [selectedSquadFilter, setSelectedSquadFilter] = useState<string>("ALL");
 
-  // Selected session for attendance check-in drawer
   const [selectedSession, setSelectedSession] = useState<CoachTrainingDoc | null>(null);
 
-  // Form State
+  // Form State. "squad" now always stores the real team id (not the
+  // display name), so the session can actually resolve teamId reliably.
   const [title, setTitle] = useState("");
-  const [squad, setSquad] = useState("First Team");
+  const [squadTeamId, setSquadTeamId] = useState("");
   const [focus, setFocus] = useState<CoachTrainingDoc["focus"]>("Conditioning");
   const [intensity, setIntensity] = useState<CoachTrainingDoc["intensity"]>("High");
   const [date, setDate] = useState("");
@@ -63,8 +64,8 @@ export default function CoachTrainingPage() {
     const unsubAthletes = subscribeToAthletes((data) => setAthletes(data));
     const unsubTeams = subscribeToTeams((data) => {
       setTeams(data);
-      if (data.length > 0 && squad === "First Team") {
-        setSquad(data[0].name);
+      if (data.length > 0 && !squadTeamId) {
+        setSquadTeamId(data[0].id || "");
       }
     });
 
@@ -73,21 +74,36 @@ export default function CoachTrainingPage() {
       unsubAthletes();
       unsubTeams();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const selectedTeam = teams.find((t) => t.id === squadTeamId);
 
   const handleCreateSession = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError("");
+
     if (!title.trim()) return;
+
+    // BUG FIX: sessions used to be created with no teamId at all (only a
+    // display name), so no athlete could ever see them — the Firestore
+    // rule that grants athletes read access checks teamId specifically.
+    // Require a real team to be selected before allowing this to proceed.
+    if (!selectedTeam?.id) {
+      setFormError("Select a team — a session with no team can't be seen by any athlete.");
+      return;
+    }
 
     setIsSubmitting(true);
     try {
       const squadAthletes = athletes.filter(
-        (a) => a.teamName === squad || a.teamId === teams.find((t) => t.name === squad)?.id
+        (a) => a.teamId === selectedTeam.id || a.teamName === selectedTeam.name
       );
 
       await createTrainingSessionDoc({
         title: title.trim(),
-        squad,
+        squad: selectedTeam.name,
+        teamId: selectedTeam.id,
         focus,
         intensity,
         date: date || new Date().toISOString().split("T")[0],
@@ -103,6 +119,7 @@ export default function CoachTrainingPage() {
       setIsModalOpen(false);
     } catch (err) {
       console.error("Failed to create training drill:", err);
+      setFormError("Unable to save this session. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -142,22 +159,22 @@ export default function CoachTrainingPage() {
     if (!selectedSession) return [];
     const matchedSquadAthletes = athletes.filter(
       (a) =>
-        a.teamName === selectedSession.squad ||
-        a.teamId === teams.find((t) => t.name === selectedSession.squad)?.id
+        a.teamId === selectedSession.teamId ||
+        a.teamName === selectedSession.squad
     );
 
     return matchedSquadAthletes.length > 0 ? matchedSquadAthletes : athletes;
-  }, [selectedSession, athletes, teams]);
+  }, [selectedSession, athletes]);
 
   return (
     <PageContainer>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Training & Pitch Drills
+            Training sessions
           </h1>
           <p className="text-xs text-muted-foreground sm:text-sm">
-            Live pitch drill planner and sideline attendance tracker.
+            Plan sessions and track attendance.
           </p>
         </div>
 
@@ -166,11 +183,23 @@ export default function CoachTrainingPage() {
           size="sm"
           onClick={() => setIsModalOpen(true)}
           className="gap-1.5 self-start sm:self-auto"
+          disabled={teams.length === 0}
         >
           <Plus size={15} />
-          <span>Schedule Drill</span>
+          <span>Schedule session</span>
         </Button>
       </div>
+
+      {/* The shared Button component doesn't support a title/tooltip prop,
+          so the "create a team first" reason is shown here instead of as
+          a hover tooltip on the disabled button above. */}
+      {teams.length === 0 && (
+        <DashboardCard accent="emerald">
+          <p className="text-sm text-muted-foreground">
+            You don't have a team yet. Create one first, then come back here to schedule sessions.
+          </p>
+        </DashboardCard>
+      )}
 
       {/* Filter Controls */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -178,10 +207,10 @@ export default function CoachTrainingPage() {
           <select
             value={selectedSquadFilter}
             onChange={(e) => setSelectedSquadFilter(e.target.value)}
-            aria-label="Filter training by squad"
+            aria-label="Filter training by team"
             className="w-full appearance-none rounded-xl border border-border/80 bg-card py-2 pl-9 pr-8 text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
           >
-            <option value="ALL">All Squads ({sessions.length})</option>
+            <option value="ALL">All teams ({sessions.length})</option>
             {teams.map((t) => (
               <option key={t.id} value={t.name}>
                 {t.name}
@@ -214,21 +243,23 @@ export default function CoachTrainingPage() {
 
       {loading ? (
         <div className="flex h-64 items-center justify-center text-xs text-muted-foreground animate-pulse">
-          Loading scheduled training calendar...
+          Loading sessions...
         </div>
       ) : filteredSessions.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border/80 p-12 text-center">
           <p className="text-xs text-muted-foreground">
-            No training sessions match your selected filters.
+            No sessions match your filters.
           </p>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => setIsModalOpen(true)}
-            className="mt-4"
-          >
-            Schedule Session
-          </Button>
+          {teams.length > 0 && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setIsModalOpen(true)}
+              className="mt-4"
+            >
+              Schedule session
+            </Button>
+          )}
         </div>
       ) : (
         <div className="grid gap-6 md:grid-cols-2">
@@ -238,9 +269,7 @@ export default function CoachTrainingPage() {
 
             const squadPlayerCount =
               athletes.filter(
-                (a) =>
-                  a.teamName === session.squad ||
-                  a.teamId === teams.find((t) => t.name === session.squad)?.id
+                (a) => a.teamId === session.teamId || a.teamName === session.squad
               ).length || session.maxSquadSize || athletes.length;
 
             const confirmedAttendanceCount = Object.keys(
@@ -257,7 +286,7 @@ export default function CoachTrainingPage() {
             return (
               <DashboardCard
                 key={session.id}
-                accent={isCompleted ? "emerald" : inProgress ? "orange" : "blue"}
+                accent="emerald"
                 hover
                 className="flex flex-col justify-between"
               >
@@ -270,6 +299,14 @@ export default function CoachTrainingPage() {
                       <span className="rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
                         {session.focus}
                       </span>
+                      {!session.teamId && (
+                        <span
+                          className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400"
+                          title="This session has no team linked and is not visible to any athlete."
+                        >
+                          Not visible to athletes
+                        </span>
+                      )}
                     </div>
 
                     <button
@@ -309,23 +346,18 @@ export default function CoachTrainingPage() {
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Flame size={13} className="text-rose-500" />
-                      <span>{session.intensity} Strain</span>
+                      <span>{session.intensity} intensity</span>
                     </div>
                   </div>
 
                   <div className="mt-5 border-t border-border/60 pt-3">
                     <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="text-muted-foreground">
-                        Squad Check-In
-                      </span>
+                      <span className="text-muted-foreground">Attendance</span>
                       <span className="font-mono font-bold text-foreground">
                         {confirmedAttendanceCount} / {squadPlayerCount}
                       </span>
                     </div>
-                    <StatBar
-                      percent={attendancePercent}
-                      className="bg-primary"
-                    />
+                    <StatBar percent={attendancePercent} />
                   </div>
                 </div>
 
@@ -337,7 +369,7 @@ export default function CoachTrainingPage() {
                     className="text-xs gap-1.5"
                   >
                     <UserCheck size={14} />
-                    <span>Pitch-Side Check In</span>
+                    <span>Check in</span>
                   </Button>
                 </div>
               </DashboardCard>
@@ -357,7 +389,7 @@ export default function CoachTrainingPage() {
                     {selectedSession.squad}
                   </span>
                   <h3 className="text-base font-bold text-foreground">
-                    Sideline Attendance
+                    Attendance
                   </h3>
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5">
@@ -376,7 +408,7 @@ export default function CoachTrainingPage() {
             <div className="mt-4 max-h-80 overflow-y-auto divide-y divide-border/40 pr-1">
               {checkInAthletes.length === 0 ? (
                 <div className="py-8 text-center text-xs text-muted-foreground">
-                  No rostered players found in {selectedSession.squad}.
+                  No athletes found on {selectedSession.squad}.
                 </div>
               ) : (
                 checkInAthletes.map((athlete) => {
@@ -454,7 +486,7 @@ export default function CoachTrainingPage() {
           <div className="w-full max-w-md rounded-2xl border border-border/80 bg-card p-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-border/60 pb-3">
               <h3 className="text-base font-bold text-foreground">
-                Program Pitch Drill
+                Schedule session
               </h3>
               <button
                 type="button"
@@ -465,15 +497,21 @@ export default function CoachTrainingPage() {
               </button>
             </div>
 
+            {formError && (
+              <div className="mt-3 rounded-lg border border-rose-500/20 bg-rose-500/10 p-2.5 text-xs text-rose-500">
+                {formError}
+              </div>
+            )}
+
             <form onSubmit={handleCreateSession} className="mt-4 space-y-3.5">
               <div>
                 <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">
-                  Drill Title
+                  Session title
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Counter-Press & Rapid Recovery"
+                  placeholder="e.g. Speed and agility"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   className="w-full rounded-xl border border-border/80 bg-muted/20 px-3.5 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
@@ -483,18 +521,18 @@ export default function CoachTrainingPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">
-                    Target Squad
+                    Team
                   </label>
                   <select
-                    value={squad}
-                    onChange={(e) => setSquad(e.target.value)}
+                    value={squadTeamId}
+                    onChange={(e) => setSquadTeamId(e.target.value)}
                     className="w-full rounded-xl border border-border/80 bg-muted/20 px-3 py-2 text-xs text-foreground focus:outline-none"
                   >
                     {teams.length === 0 ? (
-                      <option value="First Team">First Team</option>
+                      <option value="">No teams yet</option>
                     ) : (
                       teams.map((t) => (
-                        <option key={t.id} value={t.name}>
+                        <option key={t.id} value={t.id}>
                           {t.name}
                         </option>
                       ))
@@ -589,7 +627,7 @@ export default function CoachTrainingPage() {
 
               <div>
                 <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">
-                  Pitch Location
+                  Location
                 </label>
                 <input
                   type="text"
@@ -617,7 +655,7 @@ export default function CoachTrainingPage() {
                   {isSubmitting ? (
                     <Loader2 size={13} className="animate-spin" />
                   ) : (
-                    "Confirm Session"
+                    "Confirm session"
                   )}
                 </Button>
               </div>

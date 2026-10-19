@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   AlertTriangle,
   CheckCircle2,
+  ShieldQuestion,
   Send,
   Loader2,
   Target,
@@ -14,15 +15,6 @@ import {
   Award,
   X,
 } from "lucide-react";
-import {
-  AreaChart,
-  Area,
-  CartesianGrid,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
 
 import PageContainer from "@/components/layout/PageContainer";
 import DashboardCard from "@/components/ui/DashboardCard";
@@ -46,15 +38,36 @@ import type {
 } from "@/services/firebase/coach";
 import AdjustWorkloadModal from "./AdjustWorkloadModal";
 
-const READINESS_HISTORY = [
-  { day: "Mon", score: 78 },
-  { day: "Tue", score: 82 },
-  { day: "Wed", score: 75 },
-  { day: "Thu", score: 68 },
-  { day: "Fri", score: 64 },
-  { day: "Sat", score: 60 },
-  { day: "Sun", score: 62 },
-];
+// Renders a metric bar, or an honest "Not assessed" line when the athlete
+// has no performance test on record. BUG FIX: this used to default every
+// missing metric to a specific, realistic-looking number (82, 80, 84, 86) —
+// a coach could easily mistake that for a real measured value when making
+// real training-load decisions.
+function MetricRow({
+  label,
+  value,
+  barClassName,
+}: {
+  label: string;
+  value: number | undefined;
+  barClassName: string;
+}) {
+  return (
+    <div>
+      <div className="flex justify-between text-xs font-semibold">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="font-mono text-foreground">
+          {value !== undefined ? value : "—"}
+        </span>
+      </div>
+      {value !== undefined ? (
+        <StatBar percent={value} className={barClassName} />
+      ) : (
+        <p className="mt-1 text-[11px] italic text-muted-foreground">Not assessed yet</p>
+      )}
+    </div>
+  );
+}
 
 export default function AthleteDetailPage() {
   const { athleteId } = useParams<{ athleteId: string }>();
@@ -67,12 +80,10 @@ export default function AthleteDetailPage() {
 
   const [activeTab, setActiveTab] = useState<"overview" | "goals" | "achievements">("overview");
 
-  // Coach Note Form
   const [newNote, setNewNote] = useState("");
   const [isSubmittingNote, setIsSubmittingNote] = useState(false);
   const [isAdjustOpen, setIsAdjustOpen] = useState(false);
 
-  // Goal Modal State
   const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
   const [goalTitle, setGoalTitle] = useState("");
   const [goalCategory, setGoalCategory] = useState("Tactical");
@@ -80,7 +91,6 @@ export default function AthleteDetailPage() {
   const [goalNotes, setGoalNotes] = useState("");
   const [isSavingGoal, setIsSavingGoal] = useState(false);
 
-  // Achievement Modal State
   const [isAchievementModalOpen, setIsAchievementModalOpen] = useState(false);
   const [achieveTitle, setAchieveTitle] = useState("");
   const [achieveCategory, setAchieveCategory] = useState<"Speed" | "Endurance" | "Matchday" | "Milestone" | "Discipline">("Milestone");
@@ -194,8 +204,8 @@ export default function AthleteDetailPage() {
   if (loading) {
     return (
       <PageContainer>
-        <div className="flex h-96 items-center justify-center text-xs text-muted-foreground animate-pulse font-mono">
-          Loading telemetry, active goals, and achievements...
+        <div className="flex h-96 items-center justify-center text-xs text-muted-foreground animate-pulse">
+          Loading...
         </div>
       </PageContainer>
     );
@@ -205,30 +215,36 @@ export default function AthleteDetailPage() {
     return (
       <PageContainer>
         <div className="text-center py-16">
-          <p className="text-sm font-semibold text-foreground">Athlete record not found.</p>
+          <p className="text-sm font-semibold text-foreground">Athlete not found.</p>
           <Button
             variant="outline"
             size="sm"
             onClick={() => navigate("/coach/athletes")}
             className="mt-4"
           >
-            Return to Squad Roster
+            Back to roster
           </Button>
         </div>
       </PageContainer>
     );
   }
 
+  // BUG FIX: this used to fall through to "Full Clearance" for any status
+  // it didn't explicitly recognize — including "Not Assessed", which meant
+  // an athlete who had never been evaluated was shown with a green
+  // checkmark claiming full medical clearance. Now has its own honest,
+  // visually distinct state.
   const clearanceStatus =
     athlete.status === "Critical"
       ? "Sidelined"
       : athlete.status === "Monitor"
       ? "Conditional"
+      : athlete.status === "Not Assessed"
+      ? "Not Assessed"
       : "Full Clearance";
 
   return (
     <PageContainer>
-      {/* Return Navigation */}
       <div>
         <button
           type="button"
@@ -236,7 +252,7 @@ export default function AthleteDetailPage() {
           className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground transition hover:text-foreground"
         >
           <ArrowLeft size={14} />
-          <span>Back to Squad Roster</span>
+          <span>Back to roster</span>
         </button>
       </div>
 
@@ -263,8 +279,14 @@ export default function AthleteDetailPage() {
                 </span>
               )}
             </div>
+            {/* BUG FIX: previously rendered the literal word "undefined" for
+                any of these three fields when not recorded. */}
             <p className="mt-1 text-xs text-muted-foreground">
-              {athlete.age} yrs • Height: {athlete.height} • Weight: {athlete.weight}
+              {athlete.age ? `${athlete.age} yrs` : "Age not recorded"}
+              {" • "}
+              {athlete.height ? `Height: ${athlete.height}` : "Height not recorded"}
+              {" • "}
+              {athlete.weight ? `Weight: ${athlete.weight}` : "Weight not recorded"}
             </p>
           </div>
         </div>
@@ -272,7 +294,7 @@ export default function AthleteDetailPage() {
         <div className="flex items-center gap-3">
           <div className="text-right">
             <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-              Clearance Status
+              Clearance
             </span>
             <span
               className={`inline-flex items-center gap-1 font-semibold text-xs mt-0.5 ${
@@ -280,11 +302,15 @@ export default function AthleteDetailPage() {
                   ? "text-emerald-500"
                   : clearanceStatus === "Conditional"
                   ? "text-amber-500"
+                  : clearanceStatus === "Not Assessed"
+                  ? "text-muted-foreground"
                   : "text-rose-500"
               }`}
             >
               {clearanceStatus === "Full Clearance" ? (
                 <CheckCircle2 size={13} />
+              ) : clearanceStatus === "Not Assessed" ? (
+                <ShieldQuestion size={13} />
               ) : (
                 <AlertTriangle size={13} />
               )}
@@ -292,14 +318,14 @@ export default function AthleteDetailPage() {
             </span>
           </div>
 
-          <div className="h-8 w-[1px] bg-border/80 hidden sm:block" />
+          <div className="h-8 w-px bg-border/80 hidden sm:block" />
 
           <Button
             variant="outline"
             size="sm"
             onClick={() => setIsAdjustOpen(true)}
           >
-            Adjust Workload
+            Adjust workload
           </Button>
         </div>
       </div>
@@ -316,7 +342,7 @@ export default function AthleteDetailPage() {
           }`}
         >
           <Activity size={14} />
-          <span>Biometrics & Notes</span>
+          <span>Overview &amp; notes</span>
         </button>
 
         <button
@@ -329,7 +355,7 @@ export default function AthleteDetailPage() {
           }`}
         >
           <Target size={14} />
-          <span>Active Goals ({goals.length})</span>
+          <span>Goals ({goals.length})</span>
         </button>
 
         <button
@@ -351,102 +377,55 @@ export default function AthleteDetailPage() {
         <div className="grid gap-6 lg:grid-cols-3">
           <DashboardCard accent="emerald" hover={false}>
             <SectionHeading
-              title="Physical Attributes"
-              subtitle="Telemetry benchmark ratings (0-100)"
+              title="Physical attributes"
+              subtitle="Latest performance test (0-100)"
             />
 
             <div className="mt-4 space-y-4">
-              <div>
-                <div className="flex justify-between text-xs font-semibold">
-                  <span className="text-muted-foreground">Sprint Speed</span>
-                  <span className="font-mono text-foreground">{athlete.metrics?.speed ?? 82}</span>
-                </div>
-                <StatBar percent={athlete.metrics?.speed ?? 82} className="bg-emerald-500" />
-              </div>
-
-              <div>
-                <div className="flex justify-between text-xs font-semibold">
-                  <span className="text-muted-foreground">Strength & Power</span>
-                  <span className="font-mono text-foreground">{athlete.metrics?.strength ?? 80}</span>
-                </div>
-                <StatBar percent={athlete.metrics?.strength ?? 80} className="bg-blue-500" />
-              </div>
-
-              <div>
-                <div className="flex justify-between text-xs font-semibold">
-                  <span className="text-muted-foreground">Aerobic Endurance</span>
-                  <span className="font-mono text-foreground">{athlete.metrics?.endurance ?? 84}</span>
-                </div>
-                <StatBar percent={athlete.metrics?.endurance ?? 84} className="bg-amber-500" />
-              </div>
-
-              <div>
-                <div className="flex justify-between text-xs font-semibold">
-                  <span className="text-muted-foreground">Agility & Reactivity</span>
-                  <span className="font-mono text-foreground">{athlete.metrics?.agility ?? 86}</span>
-                </div>
-                <StatBar percent={athlete.metrics?.agility ?? 86} className="bg-indigo-500" />
-              </div>
+              <MetricRow label="Sprint speed" value={athlete.metrics?.speed} barClassName="bg-emerald-500" />
+              <MetricRow label="Strength & power" value={athlete.metrics?.strength} barClassName="bg-blue-500" />
+              <MetricRow label="Endurance" value={athlete.metrics?.endurance} barClassName="bg-amber-500" />
+              <MetricRow label="Agility" value={athlete.metrics?.agility} barClassName="bg-indigo-500" />
             </div>
 
             <div className="mt-6 grid grid-cols-2 gap-3 border-t border-border/60 pt-4 text-center">
               <div className="rounded-xl bg-muted/20 p-2.5">
                 <span className="text-[10px] uppercase font-mono text-muted-foreground block">Resting HR</span>
-                <span className="text-sm font-bold text-foreground">{athlete.restingHR}</span>
+                <span className="text-sm font-bold text-foreground">{athlete.restingHR || "—"}</span>
               </div>
               <div className="rounded-xl bg-muted/20 p-2.5">
-                <span className="text-[10px] uppercase font-mono text-muted-foreground block">Top Speed</span>
-                <span className="text-sm font-bold text-foreground">{athlete.maxVelocity}</span>
+                <span className="text-[10px] uppercase font-mono text-muted-foreground block">Top speed</span>
+                <span className="text-sm font-bold text-foreground">{athlete.maxVelocity || "—"}</span>
               </div>
             </div>
           </DashboardCard>
 
           <div className="space-y-6 lg:col-span-2">
-            <DashboardCard accent="blue" hover={false}>
+            <DashboardCard accent="emerald" hover={false}>
               <SectionHeading
-                title="Conditioning & Readiness Curve"
-                subtitle="7-Day recovery score fluctuation"
+                title="Readiness over time"
+                subtitle="Recovery score trend"
               />
-
-              <div className="mt-4 h-56 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={READINESS_HISTORY} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="athlete-readiness-grad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.25} />
-                        <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid stroke="currentColor" strokeOpacity={0.06} strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="day" stroke="currentColor" opacity={0.4} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} dy={6} />
-                    <YAxis domain={[40, 100]} stroke="currentColor" opacity={0.4} tick={{ fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${v}%`} />
-                    <Tooltip
-                      content={({ active, payload, label }) => {
-                        if (!active || !payload?.length) return null;
-                        return (
-                          <div className="rounded-xl border border-border/70 bg-card p-2 text-xs shadow-md">
-                            <p className="font-semibold text-muted-foreground">{label}</p>
-                            <p className="font-bold text-foreground">{payload[0].value}% Readiness</p>
-                          </div>
-                        );
-                      }}
-                    />
-                    <Area type="monotone" dataKey="score" stroke="#3b82f6" strokeWidth={2.5} fill="url(#athlete-readiness-grad)" />
-                  </AreaChart>
-                </ResponsiveContainer>
+              <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/20 py-10 text-center">
+                <Activity size={22} className="text-muted-foreground" />
+                <p className="mt-3 text-sm font-semibold text-foreground">Not tracked yet</p>
+                <p className="mt-1 max-w-xs text-xs text-muted-foreground">
+                  A readiness trend will appear here once recovery scores are logged
+                  regularly for this athlete.
+                </p>
               </div>
             </DashboardCard>
 
-            <DashboardCard accent="indigo" hover={false}>
+            <DashboardCard accent="emerald" hover={false}>
               <SectionHeading
-                title="Coach & Medical Notes"
-                subtitle="Observations, pitch performance, and rehab check-ins"
+                title="Coach notes"
+                subtitle="Observations and feedback for this athlete"
               />
 
               <form onSubmit={handleAddNote} className="mt-4 flex gap-2">
                 <input
                   type="text"
-                  placeholder="Log observation or feedback for this athlete..."
+                  placeholder="Log an observation or piece of feedback..."
                   value={newNote}
                   onChange={(e) => setNewNote(e.target.value)}
                   className="flex-1 rounded-xl border border-border/80 bg-card px-3.5 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
@@ -459,7 +438,7 @@ export default function AthleteDetailPage() {
 
               <div className="mt-4 divide-y divide-border/40">
                 {!athlete.notes || athlete.notes.length === 0 ? (
-                  <p className="py-4 text-xs text-muted-foreground">No observation notes recorded yet.</p>
+                  <p className="py-4 text-xs text-muted-foreground">No notes recorded yet.</p>
                 ) : (
                   athlete.notes.map((note) => (
                     <div key={note.id} className="py-3 first:pt-0 last:pb-0">
@@ -477,13 +456,13 @@ export default function AthleteDetailPage() {
         </div>
       )}
 
-      {/* TAB 2: ACTIVE GOALS */}
+      {/* TAB 2: GOALS */}
       {activeTab === "goals" && (
-        <DashboardCard accent="blue" hover={false}>
+        <DashboardCard accent="emerald" hover={false}>
           <div className="flex items-center justify-between">
             <SectionHeading
-              title={`${athlete.name}'s Objectives & Goals`}
-              subtitle="Real-time developmental and conditioning goals set for this athlete"
+              title={`${athlete.name}'s goals`}
+              subtitle="Developmental and conditioning goals set for this athlete"
             />
             <Button
               size="sm"
@@ -492,7 +471,7 @@ export default function AthleteDetailPage() {
               className="gap-1.5"
             >
               <Plus size={14} />
-              <span>Add Goal</span>
+              <span>Add goal</span>
             </Button>
           </div>
 
@@ -500,7 +479,7 @@ export default function AthleteDetailPage() {
             {goals.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border/80 p-12 text-center">
                 <Target size={28} className="mx-auto text-muted-foreground mb-2" />
-                <p className="text-sm font-semibold text-foreground">No Goals Recorded</p>
+                <p className="text-sm font-semibold text-foreground">No goals yet</p>
                 <p className="text-xs text-muted-foreground mt-1">
                   Assign a tactical, conditioning, or recovery target to this athlete.
                 </p>
@@ -511,7 +490,7 @@ export default function AthleteDetailPage() {
                   className="mt-4 gap-1.5"
                 >
                   <Plus size={13} />
-                  <span>Assign First Goal</span>
+                  <span>Add first goal</span>
                 </Button>
               </div>
             ) : (
@@ -544,18 +523,18 @@ export default function AthleteDetailPage() {
                     )}
                   </div>
 
-                  <div className="min-w-[180px] flex items-center gap-3">
+                  <div className="min-w-45 flex items-center gap-3">
                     <div className="flex-1">
                       <div className="flex items-center justify-between text-xs font-mono mb-1">
                         <span className="text-muted-foreground">Progress</span>
                         <span className="font-bold text-foreground">{goal.progress}%</span>
                       </div>
-                      <StatBar percent={goal.progress} className={goal.progress >= 100 ? "bg-emerald-500" : "bg-primary"} />
+                      <StatBar percent={goal.progress} />
                     </div>
 
                     <button
                       type="button"
-                      title="Advance Progress (+25%)"
+                      title="Advance progress (+25%)"
                       onClick={() => handleQuickProgressUpdate(goal.id, goal.progress)}
                       className="rounded-lg border border-border/70 bg-muted/20 px-2 py-1 font-mono text-[10px] font-bold text-muted-foreground transition hover:bg-muted/40 hover:text-foreground"
                     >
@@ -574,8 +553,8 @@ export default function AthleteDetailPage() {
         <DashboardCard accent="emerald" hover={false}>
           <div className="flex items-center justify-between">
             <SectionHeading
-              title={`${athlete.name}'s Achievement Vault`}
-              subtitle="Badges, match honors, and verified athletic milestones"
+              title={`${athlete.name}'s achievements`}
+              subtitle="Badges, honors, and verified milestones"
             />
             <Button
               size="sm"
@@ -584,7 +563,7 @@ export default function AthleteDetailPage() {
               className="gap-1.5"
             >
               <Award size={14} />
-              <span>Award Badge</span>
+              <span>Award badge</span>
             </Button>
           </div>
 
@@ -592,9 +571,9 @@ export default function AthleteDetailPage() {
             {achievements.length === 0 ? (
               <div className="col-span-full rounded-2xl border border-dashed border-border/80 p-12 text-center">
                 <Trophy size={28} className="mx-auto text-muted-foreground mb-2" />
-                <p className="text-sm font-semibold text-foreground">No Achievements Logged</p>
+                <p className="text-sm font-semibold text-foreground">No achievements yet</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Recognize this player's performance milestones, speed records, or leadership.
+                  Recognize this athlete's milestones, records, or leadership.
                 </p>
                 <Button
                   size="sm"
@@ -603,7 +582,7 @@ export default function AthleteDetailPage() {
                   className="mt-4 gap-1.5"
                 >
                   <Award size={13} />
-                  <span>Award First Badge</span>
+                  <span>Award first badge</span>
                 </Button>
               </div>
             ) : (
@@ -632,7 +611,11 @@ export default function AthleteDetailPage() {
           onClose={() => setIsAdjustOpen(false)}
           athleteId={athleteId}
           athleteName={athlete.name}
-          currentClearance={clearanceStatus}
+          // "Not Assessed" isn't one of this modal's own three options — it
+          // represents "nothing has been decided yet", so default the
+          // starting point to the cautious middle option rather than
+          // assuming either extreme.
+          currentClearance={clearanceStatus === "Not Assessed" ? "Conditional" : clearanceStatus}
           currentFitnessScore={athlete.fitnessScore}
           coachName="Head Coach"
           onUpdated={fetchAthlete}
@@ -648,7 +631,7 @@ export default function AthleteDetailPage() {
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-500">
                   <Target size={16} />
                 </div>
-                <h3 className="text-sm font-bold text-foreground">Add Athlete Goal</h3>
+                <h3 className="text-sm font-bold text-foreground">Add goal</h3>
               </div>
               <button type="button" onClick={() => setIsGoalModalOpen(false)} className="rounded-lg p-1 text-muted-foreground hover:bg-muted/40">
                 <X size={16} />
@@ -657,11 +640,11 @@ export default function AthleteDetailPage() {
 
             <form onSubmit={handleCreateGoal} className="mt-4 space-y-3.5 text-xs">
               <div>
-                <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">Goal Title</label>
+                <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">Goal title</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Sub-32s Pitch Sprint Circuit"
+                  placeholder="e.g. Sub-32s sprint circuit"
                   value={goalTitle}
                   onChange={(e) => setGoalTitle(e.target.value)}
                   className="w-full rounded-xl border border-border/80 bg-muted/20 px-3.5 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
@@ -684,7 +667,7 @@ export default function AthleteDetailPage() {
                 </div>
 
                 <div>
-                  <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">Target Date</label>
+                  <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">Target date</label>
                   <input
                     type="date"
                     value={goalTargetDate}
@@ -695,10 +678,10 @@ export default function AthleteDetailPage() {
               </div>
 
               <div>
-                <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">Directives / Notes</label>
+                <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">Notes</label>
                 <textarea
                   rows={2}
-                  placeholder="Key performance indicators or guidelines..."
+                  placeholder="Key guidelines or context..."
                   value={goalNotes}
                   onChange={(e) => setGoalNotes(e.target.value)}
                   className="w-full rounded-xl border border-border/80 bg-muted/20 p-2.5 text-foreground focus:outline-none"
@@ -710,7 +693,7 @@ export default function AthleteDetailPage() {
                   Cancel
                 </Button>
                 <Button type="submit" variant="primary" size="sm" disabled={isSavingGoal || !goalTitle.trim()}>
-                  {isSavingGoal ? <Loader2 size={13} className="animate-spin" /> : "Save Goal"}
+                  {isSavingGoal ? <Loader2 size={13} className="animate-spin" /> : "Save goal"}
                 </Button>
               </div>
             </form>
@@ -727,7 +710,7 @@ export default function AthleteDetailPage() {
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500">
                   <Award size={16} />
                 </div>
-                <h3 className="text-sm font-bold text-foreground">Award Milestone Badge</h3>
+                <h3 className="text-sm font-bold text-foreground">Award badge</h3>
               </div>
               <button type="button" onClick={() => setIsAchievementModalOpen(false)} className="rounded-lg p-1 text-muted-foreground hover:bg-muted/40">
                 <X size={16} />
@@ -736,11 +719,11 @@ export default function AthleteDetailPage() {
 
             <form onSubmit={handleCreateAchievement} className="mt-4 space-y-3.5 text-xs">
               <div>
-                <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">Badge Title</label>
+                <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">Badge title</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Iron Engine (100% Drill Attendance)"
+                  placeholder="e.g. 100% attendance this month"
                   value={achieveTitle}
                   onChange={(e) => setAchieveTitle(e.target.value)}
                   className="w-full rounded-xl border border-border/80 bg-muted/20 px-3.5 py-2 text-foreground focus:outline-none"
@@ -755,19 +738,19 @@ export default function AthleteDetailPage() {
                   className="w-full rounded-xl border border-border/80 bg-muted/20 px-3 py-2 text-foreground focus:outline-none"
                 >
                   <option value="Milestone">Milestone</option>
-                  <option value="Speed">Speed & Acceleration</option>
-                  <option value="Endurance">Endurance & Stamina</option>
-                  <option value="Matchday">Matchday Performance</option>
-                  <option value="Discipline">Discipline & Leadership</option>
+                  <option value="Speed">Speed & acceleration</option>
+                  <option value="Endurance">Endurance & stamina</option>
+                  <option value="Matchday">Matchday performance</option>
+                  <option value="Discipline">Discipline & leadership</option>
                 </select>
               </div>
 
               <div>
-                <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">Citation / Reason</label>
+                <label className="block font-mono text-[11px] uppercase text-muted-foreground mb-1">Reason</label>
                 <textarea
                   rows={2}
                   required
-                  placeholder="Completed 15 consecutive high-intensity sessions without missing a marker."
+                  placeholder="Why does this athlete deserve this badge?"
                   value={achieveDesc}
                   onChange={(e) => setAchieveDesc(e.target.value)}
                   className="w-full rounded-xl border border-border/80 bg-muted/20 p-2.5 text-foreground focus:outline-none"
@@ -779,7 +762,7 @@ export default function AthleteDetailPage() {
                   Cancel
                 </Button>
                 <Button type="submit" variant="primary" size="sm" disabled={isSavingAchievement || !achieveTitle.trim()}>
-                  {isSavingAchievement ? <Loader2 size={13} className="animate-spin" /> : "Award Badge"}
+                  {isSavingAchievement ? <Loader2 size={13} className="animate-spin" /> : "Award badge"}
                 </Button>
               </div>
             </form>
