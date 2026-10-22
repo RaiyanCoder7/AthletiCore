@@ -2,8 +2,6 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Activity,
-  Briefcase,
-  CalendarDays,
   ClipboardList,
   Lock,
   Mail,
@@ -12,6 +10,7 @@ import {
   ShieldCheck,
   Sparkles,
   Target,
+  Trophy,
   User,
   Users,
   X,
@@ -29,6 +28,8 @@ import { CONTACT_EMAIL } from "@/config/site";
      hero. Everything else stays quiet.
    - Motion: one entrance sequence in the hero and the tab swap. Both are
      disabled for people who prefer reduced motion.
+   - Everything on this page must describe something the product really
+     does today. Sample data in the previews is labelled as sample data.
    ========================================================= */
 
 const STYLES = `
@@ -80,29 +81,28 @@ const NAV_LINKS = [
   { label: "FAQ", href: "#faq" },
 ];
 
-type PreviewRole = "athlete" | "coach" | "manager";
+type PreviewRole = "athlete" | "coach";
 
 const PREVIEW_TABS: { id: PreviewRole; label: string; icon: LucideIcon }[] = [
   { id: "athlete", label: "Athlete", icon: User },
   { id: "coach", label: "Coach", icon: Users },
-  { id: "manager", label: "Manager", icon: Briefcase },
 ];
 
 const FACTS: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: Lock,
     title: "Your data stays yours",
-    text: "Only you and the coaches you are connected to can see your training and recovery data.",
+    text: "Only you and the coaches whose team you join can see your training and recovery data.",
   },
   {
     icon: ShieldCheck,
     title: "Invite-only coach accounts",
-    text: "Coach and manager accounts are set up by our team, so athletes know who they are sharing with.",
+    text: "Coach accounts are set up by our team, so athletes know who they are sharing with.",
   },
   {
     icon: Mail,
     title: "Verified email addresses",
-    text: "We send a confirmation link when you register, so invitations reach the right person.",
+    text: "We send a confirmation link when you register, so every account is tied to an address its owner controls.",
   },
 ];
 
@@ -115,7 +115,6 @@ interface RoleColumn {
   ctaLabel: string;
   ctaTo: string;
   inviteOnly?: boolean;
-  earlyAccess?: boolean;
 }
 
 const ROLE_COLUMNS: RoleColumn[] = [
@@ -137,31 +136,17 @@ const ROLE_COLUMNS: RoleColumn[] = [
     id: "for-coaches",
     label: "Coaches",
     icon: Users,
-    summary: "A clear view of every athlete connected to you.",
+    summary: "A clear view of every athlete on your team.",
     bullets: [
-      "See the athletes who have connected with you",
+      "Create teams and share a code so athletes can join",
+      "See the athletes who have joined your team",
       "Plan training sessions for a team",
+      "Set goals and log feedback for each athlete",
       "Keep availability and clearance up to date",
-      "Create teams and invite athletes by email",
     ],
     ctaLabel: "Request coach access",
     ctaTo: "/register?role=coach",
     inviteOnly: true,
-  },
-  {
-    id: "for-managers",
-    label: "Managers",
-    icon: Briefcase,
-    summary: "The bigger picture across squads.",
-    bullets: [
-      "A club-wide overview of squads",
-      "Availability and workload at a glance",
-      "Oversight of teams and coaches",
-    ],
-    ctaLabel: "Request manager access",
-    ctaTo: "/register?role=manager",
-    inviteOnly: true,
-    earlyAccess: true,
   },
 ];
 
@@ -169,21 +154,29 @@ const STEPS = [
   { title: "Create your account", text: "Sign up with your email or a Google account." },
   { title: "Verify your email", text: "Click the link we send to confirm the address is yours." },
   { title: "Set up your profile", text: "Add your details, position and goals." },
-  { title: "Connect with your coach", text: "Accept your coach's team invitation to share your data with them." },
+  { title: "Join your coach's team", text: "Enter the team code your coach gives you to share your data with them." },
 ];
 
 const FAQS = [
   {
     q: "Who can create an account?",
-    a: "Anyone can sign up as an athlete with an email address or a Google account. Coach and manager accounts are set up by our team, so request access and we will get in touch.",
+    a: "Anyone can sign up as an athlete with an email address or a Google account. Coach accounts are set up by our team, so request access and we will get in touch.",
+  },
+  {
+    q: "How do I join my coach's team?",
+    a: "Your coach shares a team code with you. Enter it in your profile and you are added to the team.",
   },
   {
     q: "Who can see my data?",
-    a: "You can. A coach can see it only if you have connected with them. Other athletes cannot see it.",
+    a: "You can. A coach can see it only if you have joined their team. Other athletes cannot.",
   },
   {
     q: "Why do I need to verify my email?",
-    a: "It confirms the address is yours. Team invitations are matched to your verified email, so a coach's invitation only reaches you.",
+    a: "It confirms the address is yours and helps protect your account.",
+  },
+  {
+    q: "Does it cost anything?",
+    a: "AthletiCore is free during early access. If we add paid plans, we will tell you first and you will not be charged unless you agree.",
   },
   {
     q: "How do I get help?",
@@ -205,7 +198,7 @@ function SampleTag({ label = "Sample data" }: { label?: string }) {
 
 const STATUS_STYLES: Record<string, string> = {
   Available: "bg-emerald-400/10 text-emerald-300",
-  Limited: "bg-amber-400/10 text-amber-300",
+  Questionable: "bg-amber-400/10 text-amber-300",
   Out: "bg-rose-400/10 text-rose-300",
 };
 
@@ -302,8 +295,8 @@ function AthletePreview() {
         </div>
 
         <div className="grid grid-cols-3 gap-3">
-          <Stat label="Fitness" value="87" note="Up 3 this week" tone="text-[#22C55E]" />
-          <Stat label="Recovery" value="82" note="Up 5 this week" tone="text-cyan-300" />
+          <Stat label="Fitness" value="87" note="Latest score" tone="text-[#22C55E]" />
+          <Stat label="Recovery" value="82" note="Latest check-in" tone="text-cyan-300" />
           <Stat label="Training load" value="6.4" note="Out of 10" />
         </div>
 
@@ -350,13 +343,19 @@ function AthletePreview() {
 }
 
 const SQUAD = [
-  { name: "Jamie Carter", pos: "MID", status: "Available", load: 64, seen: "2 hours ago" },
-  { name: "Sam Okafor", pos: "FWD", status: "Limited", load: 82, seen: "Today" },
-  { name: "Riley Chen", pos: "DEF", status: "Available", load: 51, seen: "Today" },
-  { name: "Noa Silva", pos: "GK", status: "Available", load: 43, seen: "Yesterday" },
-  { name: "Devon Price", pos: "FWD", status: "Out", load: 0, seen: "3 days ago" },
-  { name: "Mika Tan", pos: "MID", status: "Available", load: 70, seen: "1 hour ago" },
+  { name: "Jamie Carter", pos: "MID", status: "Available", readiness: 86 },
+  { name: "Sam Okafor", pos: "FWD", status: "Questionable", readiness: 68 },
+  { name: "Riley Chen", pos: "DEF", status: "Available", readiness: 91 },
+  { name: "Noa Silva", pos: "GK", status: "Available", readiness: 88 },
+  { name: "Devon Price", pos: "FWD", status: "Out", readiness: 42 },
+  { name: "Mika Tan", pos: "MID", status: "Available", readiness: 84 },
 ];
+
+function readinessBar(value: number) {
+  if (value >= 75) return "bg-[#22C55E]";
+  if (value >= 60) return "bg-amber-400";
+  return "bg-rose-400";
+}
 
 function CoachPreview() {
   return (
@@ -364,27 +363,26 @@ function CoachPreview() {
       <div className="space-y-4 lg:col-span-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-lg font-bold text-white">First team squad</p>
-            <p className="text-sm text-neutral-400">18 athletes connected to you</p>
+            <p className="text-lg font-bold text-white">First team</p>
+            <p className="text-sm text-neutral-400">18 athletes on this team</p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
             <span className="rounded-full bg-emerald-400/10 px-2.5 py-1 font-semibold text-emerald-300">15 available</span>
-            <span className="rounded-full bg-amber-400/10 px-2.5 py-1 font-semibold text-amber-300">2 limited</span>
+            <span className="rounded-full bg-amber-400/10 px-2.5 py-1 font-semibold text-amber-300">2 questionable</span>
             <span className="rounded-full bg-rose-400/10 px-2.5 py-1 font-semibold text-rose-300">1 out</span>
           </div>
         </div>
 
         <div className="overflow-hidden rounded-xl border border-white/8">
-          <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-3 border-b border-white/8 bg-white/3 px-4 py-2.5 text-xs text-neutral-400 sm:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-3 border-b border-white/8 bg-white/3 px-4 py-2.5 text-xs text-neutral-400">
             <span>Athlete</span>
             <span>Availability</span>
-            <span>Load</span>
-            <span className="hidden sm:block">Last active</span>
+            <span>Readiness</span>
           </div>
           {SQUAD.map((row) => (
             <div
               key={row.name}
-              className="grid grid-cols-[1.4fr_1fr_1fr] items-center gap-3 border-b border-white/5 px-4 py-3 text-sm last:border-b-0 sm:grid-cols-[1.4fr_1fr_1fr_1fr]"
+              className="grid grid-cols-[1.4fr_1fr_1fr] items-center gap-3 border-b border-white/5 px-4 py-3 text-sm last:border-b-0"
             >
               <div className="min-w-0">
                 <p className="truncate font-medium text-white">{row.name}</p>
@@ -394,13 +392,12 @@ function CoachPreview() {
               <div className="flex items-center gap-2">
                 <div className="h-1.5 w-full max-w-16 overflow-hidden rounded-full bg-white/10">
                   <div
-                    className={`h-full rounded-full ${row.load > 75 ? "bg-amber-400" : "bg-[#22C55E]"}`}
-                    style={{ width: `${row.load}%` }}
+                    className={`h-full rounded-full ${readinessBar(row.readiness)}`}
+                    style={{ width: `${row.readiness}%` }}
                   />
                 </div>
-                <span className="ac-tnum text-xs text-neutral-400">{row.load}</span>
+                <span className="ac-tnum text-xs text-neutral-400">{row.readiness}</span>
               </div>
-              <span className="hidden text-xs text-neutral-400 sm:block">{row.seen}</span>
             </div>
           ))}
         </div>
@@ -412,7 +409,7 @@ function CoachPreview() {
           <ul className="mt-3 space-y-3 text-sm">
             <li>
               <p className="font-medium text-white">Sam Okafor</p>
-              <p className="text-xs text-neutral-400">Training load is high this week. Consider a lighter session.</p>
+              <p className="text-xs text-neutral-400">Readiness is down to 68. Consider a lighter session.</p>
             </li>
             <li>
               <p className="font-medium text-white">Devon Price</p>
@@ -424,59 +421,7 @@ function CoachPreview() {
         <div className="rounded-xl border border-white/8 bg-white/3 p-4">
           <p className="text-sm font-semibold text-white">Next session</p>
           <p className="mt-1 text-sm text-neutral-300">Small-sided games</p>
-          <p className="text-xs text-neutral-400">Thursday, 90 minutes, whole squad</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-const SQUADS = [
-  { name: "First team", value: 92 },
-  { name: "Under 21", value: 84 },
-  { name: "Academy", value: 78 },
-];
-
-function ManagerPreview() {
-  return (
-    <div className="grid gap-4 lg:grid-cols-12">
-      <div className="space-y-4 lg:col-span-8">
-        <div>
-          <p className="text-lg font-bold text-white">Club overview</p>
-          <p className="text-sm text-neutral-400">Three squads, this week</p>
-        </div>
-
-        <div className="grid grid-cols-3 gap-3">
-          <Stat label="Squads" value="3" />
-          <Stat label="Availability" value="85%" tone="text-[#22C55E]" />
-          <Stat label="Sessions" value="23" note="This week" />
-        </div>
-
-        <div className="space-y-4 rounded-xl border border-white/8 bg-white/3 p-4">
-          <p className="text-sm font-semibold text-white">Availability by squad</p>
-          {SQUADS.map((squad) => (
-            <ProgressRow key={squad.name} label={squad.name} value={squad.value} />
-          ))}
-        </div>
-      </div>
-
-      <div className="space-y-4 lg:col-span-4">
-        <div className="rounded-xl border border-white/8 bg-white/3 p-4">
-          <p className="text-sm font-semibold text-white">Coming up</p>
-          <ul className="mt-3 space-y-3 text-sm">
-            <li className="flex items-center justify-between gap-3">
-              <span className="text-neutral-200">First team vs Riverside</span>
-              <span className="text-xs text-neutral-400">Sat</span>
-            </li>
-            <li className="flex items-center justify-between gap-3">
-              <span className="text-neutral-200">Under 21 vs Northgate</span>
-              <span className="text-xs text-neutral-400">Sun</span>
-            </li>
-            <li className="flex items-center justify-between gap-3">
-              <span className="text-neutral-200">Academy trial day</span>
-              <span className="text-xs text-neutral-400">Next Tue</span>
-            </li>
-          </ul>
+          <p className="text-xs text-neutral-400">Thursday, 90 minutes, whole team</p>
         </div>
       </div>
     </div>
@@ -490,7 +435,7 @@ function ProductPreview() {
     <div className="mx-auto w-full max-w-6xl">
       <div
         role="tablist"
-        aria-label="Preview Athleticore by role"
+        aria-label="Preview AthletiCore by role"
         className="mx-auto mb-5 flex w-fit gap-1 rounded-full border border-white/10 bg-white/4 p-1"
       >
         {PREVIEW_TABS.map((item) => {
@@ -537,7 +482,6 @@ function ProductPreview() {
         >
           {tab === "athlete" && <AthletePreview />}
           {tab === "coach" && <CoachPreview />}
-          {tab === "manager" && <ManagerPreview />}
         </div>
       </div>
     </div>
@@ -604,7 +548,7 @@ export default function LandingPage() {
   const year = new Date().getFullYear();
 
   const contactHref = `https://mail.google.com/mail/?view=cm&fs=1&to=${CONTACT_EMAIL}&su=${encodeURIComponent(
-    "Athleticore enquiry"
+    "AthletiCore enquiry"
   )}`;
 
   return (
@@ -628,7 +572,7 @@ export default function LandingPage() {
               />
             </span>
             <span className="text-xl font-extrabold tracking-tight text-white">
-              Athleti<span className="text-[#22C55E]">core</span>
+              Athleti<span className="text-[#22C55E]">Core</span>
             </span>
           </Link>
 
@@ -709,12 +653,13 @@ export default function LandingPage() {
 
         <div className="relative mx-auto max-w-7xl px-6 lg:px-8">
           <div className="mx-auto max-w-4xl text-center">
+
             <h1 className="ac-display ac-rise ac-d1 text-balance text-[clamp(2.25rem,6vw,4.5rem)] leading-[1.03] text-white">
               Every athlete&apos;s training, recovery and progress, in one place.
             </h1>
 
             <p className="ac-rise ac-d2 mx-auto mt-6 max-w-2xl text-pretty text-base leading-relaxed text-neutral-400 sm:text-lg">
-              Athleticore gives athletes a home for their data and gives coaches a clear view of the squad, from daily recovery to the weekly training plan.
+              AthletiCore is an athlete management platform that gives athletes a home for their data and gives coaches a clear view of the team, from daily recovery to the weekly training plan.
             </p>
 
             <div className="ac-rise ac-d3 mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -727,7 +672,7 @@ export default function LandingPage() {
             </div>
 
             <p className="ac-rise ac-d3 mt-4 text-sm text-neutral-400">
-              Coach or manager?{" "}
+              Free during early access. Coach?{" "}
               <Link
                 to="/register?role=coach"
                 className="font-semibold text-[#22C55E] underline-offset-4 hover:underline"
@@ -750,10 +695,10 @@ export default function LandingPage() {
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <div className="max-w-3xl">
             <h2 className="ac-display text-balance text-3xl text-white sm:text-4xl">
-              One picture for the whole squad.
+              One picture for the whole team.
             </h2>
             <p className="mt-4 max-w-2xl text-pretty leading-relaxed text-neutral-400">
-              Athleticore brings training load, recovery, goals and match data into one place, so athletes and the people who support them work from the same information instead of scattered spreadsheets and chat threads.
+              AthletiCore brings training load, recovery, goals and match data into one place, so athletes and the people who support them work from the same information instead of scattered spreadsheets and chat threads.
             </p>
           </div>
 
@@ -856,43 +801,38 @@ export default function LandingPage() {
                   <Sparkles size={20} className="text-[#22C55E]" />
                   <h3 className="mt-4 text-lg font-bold text-white">Insights that explain the numbers</h3>
                   <p className="mt-1.5 max-w-md text-sm leading-relaxed text-neutral-400">
-                    AI looks at your training, recovery and goals and suggests what to change next.
+                    AI reads your latest performance test and suggests what to work on next. Coaches can run a summary for the whole team too.
                   </p>
                 </div>
                 <SampleTag label="Sample insight" />
               </div>
 
               <div className="mt-6 rounded-xl border border-[#22C55E]/25 bg-[#22C55E]/8 p-4">
-                <p className="text-sm font-semibold text-white">Sprint speed is up 8% this month</p>
+                <p className="text-sm font-semibold text-white">Strongest area: stamina. Focus next on agility.</p>
                 <p className="mt-1 text-sm leading-relaxed text-neutral-300">
-                  Adding two more speed sessions per week should help you keep that progress.
+                  Adding two short agility sessions this week should help close the gap.
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Slim row: team hub, and what is not built yet */}
+          {/* Slim row: team hub, and matches */}
           <div className="mt-4 grid gap-px overflow-hidden rounded-2xl border border-white/8 bg-white/8 md:grid-cols-2">
             <div className="flex items-start gap-4 bg-[#070B0E] p-6">
               <Users size={20} className="mt-0.5 shrink-0 text-[#22C55E]" />
               <div>
                 <h3 className="font-bold text-white">Team hub</h3>
                 <p className="mt-1 text-sm leading-relaxed text-neutral-400">
-                  Create teams, invite athletes by email and keep the squad in one place.
+                  Create teams, share a team code and keep the whole squad in one place.
                 </p>
               </div>
             </div>
             <div className="flex items-start gap-4 bg-[#070B0E] p-6">
-              <CalendarDays size={20} className="mt-0.5 shrink-0 text-neutral-500" />
+              <Trophy size={20} className="mt-0.5 shrink-0 text-[#22C55E]" />
               <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-bold text-white">Scouting and trials</h3>
-                  <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                    Coming soon
-                  </span>
-                </div>
+                <h3 className="font-bold text-white">Matches and achievements</h3>
                 <p className="mt-1 text-sm leading-relaxed text-neutral-400">
-                  Find trial opportunities and get noticed by clubs.
+                  Record match results and award badges, so progress is visible to the whole team.
                 </p>
               </div>
             </div>
@@ -907,14 +847,14 @@ export default function LandingPage() {
         <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <div className="max-w-2xl">
             <h2 className="ac-display text-balance text-3xl text-white sm:text-4xl">
-              Different jobs, one platform.
+              Built for athletes and their coaches.
             </h2>
             <p className="mt-4 text-pretty leading-relaxed text-neutral-400">
-              Anyone can start as an athlete. Coaches and managers join by request so athletes always know who they share their data with.
+              Anyone can start as an athlete. Coaches join by request so athletes always know who they share their data with.
             </p>
           </div>
 
-          <div className="mt-12 grid gap-12 md:grid-cols-3 md:gap-0 md:divide-x md:divide-white/8">
+          <div className="mt-12 grid gap-12 md:grid-cols-2 md:gap-0 md:divide-x md:divide-white/8">
             {ROLE_COLUMNS.map((role) => {
               const Icon = role.icon;
               return (
@@ -931,11 +871,6 @@ export default function LandingPage() {
                     {role.inviteOnly && (
                       <span className="rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[11px] font-medium text-neutral-300">
                         Invite-only
-                      </span>
-                    )}
-                    {role.earlyAccess && (
-                      <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[11px] font-semibold text-amber-300">
-                        Early access
                       </span>
                     )}
                   </div>
@@ -1073,11 +1008,11 @@ export default function LandingPage() {
                   />
                 </span>
                 <span className="text-lg font-extrabold tracking-tight text-white">
-                  Athleti<span className="text-[#22C55E]">core</span>
+                  Athleti<span className="text-[#22C55E]">Core</span>
                 </span>
               </div>
               <p className="mt-4 max-w-xs text-sm leading-relaxed text-neutral-400">
-                Training, recovery and coaching for athletes and the people who support them.
+                Athlete management for coaches and the athletes they train.
               </p>
             </div>
 
@@ -1097,7 +1032,6 @@ export default function LandingPage() {
                 <ul className="mt-4 space-y-2.5 text-sm text-neutral-400">
                   <li><Link to="/register" className="hover:text-white">Create athlete account</Link></li>
                   <li><Link to="/register?role=coach" className="hover:text-white">Request coach access</Link></li>
-                  <li><Link to="/register?role=manager" className="hover:text-white">Request manager access</Link></li>
                   <li><Link to="/login" className="hover:text-white">Sign in</Link></li>
                 </ul>
               </div>
@@ -1119,7 +1053,7 @@ export default function LandingPage() {
           </div>
 
           <p className="mt-12 border-t border-white/8 pt-6 text-xs text-neutral-500">
-            &copy; {year} Athleticore. All rights reserved.
+            &copy; {year} AthletiCore. All rights reserved.
           </p>
         </div>
       </footer>
