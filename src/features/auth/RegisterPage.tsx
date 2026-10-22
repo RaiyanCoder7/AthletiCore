@@ -286,7 +286,6 @@ export default function RegisterPage() {
               <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
                 Register
               </h1>
-              <span className="text-2xl sm:text-3xl">⚡</span>
             </div>
             <p className="text-sm text-neutral-400">
               {isAthleteView
