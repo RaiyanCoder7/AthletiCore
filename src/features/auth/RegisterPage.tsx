@@ -99,6 +99,8 @@ export default function RegisterPage() {
 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // AthletiCore is for people aged 18 and over for now (see the Terms).
+  const [confirmedAdult, setConfirmedAdult] = useState(false);
 
   const isAthleteView = viewRole === "athlete";
 
@@ -142,6 +144,11 @@ export default function RegisterPage() {
       return;
     }
 
+    if (!confirmedAdult) {
+      setError("Please confirm you are 18 or over and agree to the Terms and Privacy Policy.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -177,6 +184,12 @@ export default function RegisterPage() {
   /* Google Registration */
   async function handleGoogleRegister() {
     setError("");
+
+    if (!confirmedAdult) {
+      setError("Please tick the box to confirm you are 18 or over before continuing with Google.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -286,6 +299,7 @@ export default function RegisterPage() {
               <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
                 Register
               </h1>
+              <span className="text-2xl sm:text-3xl">⚡</span>
             </div>
             <p className="text-sm text-neutral-400">
               {isAthleteView
@@ -441,10 +455,32 @@ export default function RegisterPage() {
                   </div>
                 )}
 
+                {/* Adults only, and agreement to the legal pages */}
+                <label className="flex items-start gap-3 text-sm leading-relaxed text-neutral-300">
+                  <input
+                    type="checkbox"
+                    checked={confirmedAdult}
+                    onChange={(e) => setConfirmedAdult(e.target.checked)}
+                    disabled={loading}
+                    className="mt-1 size-4 shrink-0 accent-[#22C55E]"
+                  />
+                  <span>
+                    I am 18 or over, and I agree to the{" "}
+                    <Link to="/terms" target="_blank" className="font-semibold text-[#22C55E] underline-offset-4 hover:underline">
+                      Terms of Service
+                    </Link>{" "}
+                    and{" "}
+                    <Link to="/privacy" target="_blank" className="font-semibold text-[#22C55E] underline-offset-4 hover:underline">
+                      Privacy Policy
+                    </Link>
+                    .
+                  </span>
+                </label>
+
                 {/* Submit Button */}
                 <button
                   type="submit"
-                  disabled={loading || !isPasswordValid}
+                  disabled={loading || !isPasswordValid || !confirmedAdult}
                   className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#22C55E] text-sm font-black uppercase tracking-wider text-black shadow-lg shadow-[#22C55E]/20 transition hover:bg-[#16A34A] active:scale-[0.99] disabled:opacity-40"
                 >
                   {loading ? (

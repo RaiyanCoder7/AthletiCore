@@ -1,5 +1,6 @@
 import type { FormEvent } from "react";
 import { useState } from "react";
+import { deleteUser } from "firebase/auth";
 import {
   CheckCircle2,
   Eye,
@@ -17,18 +18,9 @@ import {
   resetPassword,
   getRoleDashboardPath,
 } from "@/services/firebase/auth";
-import { createUserProfile, type UserRole } from "@/services/firebase/users";
-import { useAuth } from "@/app/providers/useAuth";
-
-/*
- * New people who sign in with Google get an athlete account, exactly like on
- * the register page. Coach and manager accounts are created by AthletiCore.
- */
-const NEW_ACCOUNT_ROLE: UserRole = "athlete";
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { refresh } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -92,16 +84,20 @@ export default function LoginPage() {
       const { user, profile, isNewUser } = await loginWithGoogle();
 
       if (isNewUser || !profile) {
-        // First time with this Google account: create the athlete profile.
-        await createUserProfile(
-          user.uid,
-          user.displayName || "New User",
-          user.email || "",
-          NEW_ACCOUNT_ROLE
+        // A Google account with no AthletiCore profile yet. We must not
+        // create one here: new accounts have to go through registration so
+        // we can ask for a date of birth (and a parent's approval for
+        // under-18s). Remove the empty login Google just created, and point
+        // them to the sign-up page.
+        try {
+          await deleteUser(user);
+        } catch {
+          await logoutUser().catch(() => undefined);
+        }
+
+        setError(
+          "We could not find an AthletiCore account for this Google account. Please register first."
         );
-        // The profile was created after sign-in, so reload the shared auth state.
-        await refresh();
-        navigate(getRoleDashboardPath(NEW_ACCOUNT_ROLE));
         return;
       }
 

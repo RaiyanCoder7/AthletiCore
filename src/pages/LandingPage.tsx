@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Activity,
+  ArrowRight,
+  Check,
   ClipboardList,
   Lock,
   Mail,
@@ -33,8 +35,6 @@ import { CONTACT_EMAIL } from "@/config/site";
    ========================================================= */
 
 const STYLES = `
-@import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap');
-
 html { scroll-behavior: smooth; }
 
 .ac-root { font-family: 'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
@@ -553,6 +553,13 @@ export default function LandingPage() {
 
   return (
     <div className="ac-root min-h-screen bg-[#070B0E] text-neutral-100 selection:bg-[#4ADE80] selection:text-black">
+      {/* Font: preconnect first so it starts loading as early as possible */}
+      <link rel="preconnect" href="https://fonts.googleapis.com" />
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap"
+      />
       <style>{STYLES}</style>
 
       {/* =========================================================
@@ -648,31 +655,54 @@ export default function LandingPage() {
       {/* =========================================================
           HERO: headline, then the product itself
          ========================================================= */}
-      <section id="product" className="relative scroll-mt-20 overflow-hidden pb-20 pt-16 sm:pt-24 lg:pb-28">
+      <section
+        id="product"
+        className="relative scroll-mt-20 overflow-hidden pb-16 pt-12 sm:pt-16 lg:pb-24 lg:pt-20"
+      >
         <PitchLines />
+
+        {/* Soft green glow behind the headline, for depth */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-0 h-[30rem] w-[48rem] max-w-full -translate-x-1/2 rounded-full bg-[#22C55E]/15 blur-[120px]"
+        />
 
         <div className="relative mx-auto max-w-7xl px-6 lg:px-8">
           <div className="mx-auto max-w-4xl text-center">
-
-            <h1 className="ac-display ac-rise ac-d1 text-balance text-[clamp(2.25rem,6vw,4.5rem)] leading-[1.03] text-white">
-              Every athlete&apos;s training, recovery and progress, in one place.
+            <h1 className="ac-display ac-rise ac-d1 text-balance text-[clamp(2.25rem,5.6vw,4.25rem)] leading-[1.03] text-white">
+              Every athlete&apos;s training, recovery and progress,{" "}
+              <span className="text-[#22C55E]">in one place.</span>
             </h1>
 
-            <p className="ac-rise ac-d2 mx-auto mt-6 max-w-2xl text-pretty text-base leading-relaxed text-neutral-400 sm:text-lg">
+            <p className="ac-rise ac-d2 mx-auto mt-5 max-w-2xl text-pretty text-base leading-relaxed text-neutral-400 sm:text-lg">
               AthletiCore is an athlete management platform that gives athletes a home for their data and gives coaches a clear view of the team, from daily recovery to the weekly training plan.
             </p>
 
-            <div className="ac-rise ac-d3 mt-8 flex flex-wrap items-center justify-center gap-3">
+            <div className="ac-rise ac-d3 mt-7 flex flex-wrap items-center justify-center gap-3">
               <Link to="/register" className={BTN_PRIMARY}>
-                Create athlete account
+                <span>Create athlete account</span>
+                <ArrowRight size={16} />
               </Link>
               <a href="#features" className={BTN_SECONDARY}>
                 See what&apos;s inside
               </a>
             </div>
 
-            <p className="ac-rise ac-d3 mt-4 text-sm text-neutral-400">
-              Free during early access. Coach?{" "}
+            <ul className="ac-rise ac-d3 mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-neutral-400">
+              {[
+                "Free during early access",
+                "Only you and your coach see your data",
+                "Coach accounts approved by our team",
+              ].map((point) => (
+                <li key={point} className="flex items-center gap-1.5">
+                  <Check size={14} className="shrink-0 text-[#22C55E]" />
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+
+            <p className="ac-rise ac-d3 mt-3 text-sm text-neutral-500">
+              Are you a coach?{" "}
               <Link
                 to="/register?role=coach"
                 className="font-semibold text-[#22C55E] underline-offset-4 hover:underline"
@@ -682,7 +712,7 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <div className="ac-rise ac-d4 mt-14 sm:mt-16">
+          <div className="ac-rise ac-d4 mt-12 sm:mt-14">
             <ProductPreview />
           </div>
         </div>
